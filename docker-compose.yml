@@ -2,15 +2,9 @@ services:
   lead-hunter:
     build: .
     env_file: .env
-    environment:
-      GOOGLE_SERVICE_ACCOUNT_FILE: /run/secrets/service_account.json
-    volumes:
-      - type: bind
-        source: ./service_account.json
-        target: /run/secrets/service_account.json
-        read_only: true
-        bind:
-          create_host_path: false
+    # Lets DATABASE_URL reach the MySQL server running on the VPS itself as host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"
     restart: unless-stopped

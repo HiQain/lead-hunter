@@ -4,3 +4,9 @@ Lead-Hunter-NoWebsite-Verified_*.json
 service_account.json
 .venv/
 __pycache__/
+
+# Separate project with its own git repo, deployed on its own
+google-maps-scraper/
+
+# Database dumps (contain leads)
+*.sql

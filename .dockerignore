@@ -7,3 +7,5 @@ service_account.json
 *.json
 README.txt
 .htaccess
+google-maps-scraper
+*.sql

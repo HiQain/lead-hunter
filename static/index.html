@@ -6,54 +6,165 @@
 <title>Lead Hunter</title>
 <style>
   :root {
-    --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f1f3f6; --border: #e2e5ea;
-    --text: #15181d; --muted: #5d6573; --accent: #2f5bea; --accent-text: #ffffff;
+    --bg: #f5f6f8; --surface: #ffffff; --surface-2: #f1f3f6; --surface-3: #e9ecf1; --border: #e1e4ea;
+    --text: #15181d; --muted: #5d6573; --faint: #8a92a0; --accent: #2f5bea; --accent-text: #ffffff; --accent-bg: #e8eefd;
     --ok: #16794a; --ok-bg: #e3f4ea; --warn: #8a5a00; --warn-bg: #fdf1d8;
-    --err: #b42318; --err-bg: #fde8e6; --info-bg: #e7edfd;
-    --radius: 10px; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+    --err: #b42318; --err-bg: #fde8e6; --info-bg: #e7edfd; --violet: #6b3fc9; --violet-bg: #efe8fc;
+    --radius: 12px; --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.07);
+    --overlay: rgba(15,17,21,.35);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0f1115; --surface: #171a21; --surface-2: #1e222b; --border: #2a2f3a;
-      --text: #e8eaef; --muted: #9aa3b2; --accent: #6b8cff; --accent-text: #0b0d12;
+      --bg: #0e1014; --surface: #161920; --surface-2: #1d2129; --surface-3: #252a34; --border: #2a2f3a;
+      --text: #e8eaef; --muted: #9aa3b2; --faint: #6f7786; --accent: #6b8cff; --accent-text: #0b0d12; --accent-bg: #1b2440;
       --ok: #5ccf8f; --ok-bg: #12301f; --warn: #f2c063; --warn-bg: #33270d;
-      --err: #ff8a80; --err-bg: #3a1513; --info-bg: #1b2440;
-      --shadow: none;
+      --err: #ff8a80; --err-bg: #3a1513; --info-bg: #1b2440; --violet: #b69bff; --violet-bg: #2a1f45;
+      --shadow: none; --overlay: rgba(0,0,0,.55);
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
-  h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
-  h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: -.01em; }
   h2 { font-size: 15px; margin: 0 0 12px; }
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-    box-shadow: var(--shadow); padding: 18px; }
+  label { display: block; font-size: 12px; font-weight: 600; margin: 0 0 4px; color: var(--muted); }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface); color: var(--text); font: inherit; min-height: 36px; }
+  input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible, tr:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { font: inherit; font-weight: 600; border-radius: 8px; padding: 7px 12px; cursor: pointer; min-height: 36px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    transition: background-color .15s ease, border-color .15s ease; }
+  button:hover:not(:disabled) { background: var(--surface-2); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+  button.ghost { border-color: transparent; background: none; }
+  button.small { min-height: 28px; padding: 3px 9px; font-size: 12px; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  [hidden] { display: none !important; }
+  .muted { color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Top bar */
+  .topbar { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .topbar-in { max-width: 1440px; margin: 0 auto; padding: 0 20px; height: 56px; display: flex; align-items: center; gap: 24px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; white-space: nowrap; }
+  .brand-mark { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: var(--accent-text);
+    display: grid; place-items: center; font-size: 13px; font-weight: 800; }
+  .tabs { display: flex; gap: 4px; height: 100%; }
+  .tab { border: 0; border-radius: 0; background: none; height: 100%; padding: 0 12px; color: var(--muted);
+    border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 8px; }
+  .tab:hover:not(:disabled) { background: none; color: var(--text); }
+  .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  .badge { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--muted); }
+  .badge.live { background: var(--info-bg); color: var(--accent); }
+  .badge.live::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+    margin-right: 5px; vertical-align: 1px; animation: pulse 1.2s ease-in-out infinite; }
+  .spacer { flex: 1; }
+  .topbar-in > button { white-space: nowrap; }
+  @media (max-width: 640px) {
+    .topbar-in { padding: 0 12px; gap: 10px; }
+    .brand-name, #new-search-top { display: none; }
+    .tab { padding: 0 8px; }
+    main { padding: 14px 12px 40px; }
+  }
+
+  main { max-width: 1440px; margin: 0 auto; padding: 20px 20px 48px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .pad { padding: 18px; }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  @media (max-width: 1000px) { .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat { text-align: left; padding: 14px 16px; border-radius: var(--radius); border: 1px solid var(--border);
+    background: var(--surface); box-shadow: var(--shadow); font-weight: 400; min-height: 0; display: block; width: 100%; }
+  .stat .label { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .stat .value { font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; margin-top: 2px; }
+  .stat .sub { font-size: 12px; color: var(--faint); }
+  .stat.on { border-color: var(--accent); background: var(--accent-bg); }
+
+  /* Filters */
+  .filters { padding: 14px 16px; border-bottom: 1px solid var(--border); display: grid; gap: 10px;
+    grid-template-columns: minmax(220px, 2fr) repeat(6, minmax(110px, 1fr)) auto; align-items: end; }
+  @media (max-width: 1200px) { .filters { grid-template-columns: repeat(4, minmax(0, 1fr)); } .filters .search { grid-column: 1 / -1; } }
+  @media (max-width: 600px) { .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .search input { padding-left: 32px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238a92a0' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m14 14-3.5-3.5'/%3E%3C/svg%3E") no-repeat 10px center; }
+  .listbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; flex-wrap: wrap; }
+  .listbar .actions { display: flex; gap: 8px; }
+
+  /* Table */
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface-2); white-space: nowrap;
+    position: sticky; top: 0; border-top: 1px solid var(--border); }
+  th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+  th button:hover { color: var(--text); }
+  th button:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+  th .arrow { font-size: 10px; opacity: .8; }
+  tbody tr { cursor: pointer; transition: background-color .12s ease; }
+  tbody tr:hover { background: var(--surface-2); }
+  tbody tr:last-child td { border-bottom: 0; }
+  td .main { font-weight: 600; }
+  td .sub { font-size: 12px; color: var(--muted); }
+  td.nowrap, .nowrap { white-space: nowrap; }
+  .clip { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px;
+    background: var(--surface-3); color: var(--muted); white-space: nowrap; }
+  .tag.none { background: var(--warn-bg); color: var(--warn); }
+  .tag.placeholder { background: var(--violet-bg); color: var(--violet); }
+  .tag.outdated { background: var(--info-bg); color: var(--accent); }
+  .tag.mobile { background: var(--ok-bg); color: var(--ok); }
+  .tag.voip { background: var(--violet-bg); color: var(--violet); }
+  .tag.bad { background: var(--err-bg); color: var(--err); }
+  .stars { color: #d99a00; }
+  .empty { color: var(--muted); text-align: center; padding: 48px 16px; }
+  .empty b { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
+  .pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px;
+    border-top: 1px solid var(--border); flex-wrap: wrap; font-size: 13px; }
+  .pager .ctl { display: flex; gap: 6px; align-items: center; }
+  .pager select { width: auto; min-height: 30px; padding: 3px 8px; }
+
+  /* Drawer */
+  .overlay { position: fixed; inset: 0; background: var(--overlay); z-index: 40; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); background: var(--surface); z-index: 41;
+    border-left: 1px solid var(--border); display: flex; flex-direction: column; animation: slide .18s ease-out; }
+  @keyframes slide { from { transform: translateX(24px); opacity: 0; } }
+  .drawer-head { padding: 18px 20px; border-bottom: 1px solid var(--border); display: flex; gap: 12px; align-items: flex-start; }
+  .drawer-head h2 { margin: 0; font-size: 17px; }
+  .drawer-body { padding: 8px 20px 24px; overflow-y: auto; }
+  .section h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); margin: 18px 0 6px; }
+  dl { margin: 0; display: grid; grid-template-columns: 140px 1fr; }
+  dt, dd { padding: 7px 0; border-bottom: 1px solid var(--border); margin: 0; font-size: 13px; }
+  dt { color: var(--muted); }
+  dd { word-break: break-word; display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+  .copy { font-size: 11px; padding: 0 7px; min-height: 22px; font-weight: 600; flex: none; }
+
+  /* Searches */
   .grid { display: grid; grid-template-columns: 340px 1fr; gap: 16px; align-items: start; }
   @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
   .stack { display: grid; gap: 16px; }
-  label { display: block; font-size: 13px; font-weight: 600; margin: 0 0 4px; }
   .field { margin-bottom: 12px; }
-  input, select { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px;
-    background: var(--surface); color: var(--text); font: inherit; }
-  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
-  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
-  button { font: inherit; font-weight: 600; border-radius: 8px; padding: 9px 14px; cursor: pointer;
-    border: 1px solid var(--border); background: var(--surface); color: var(--text); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); width: 100%; }
-  button:disabled { opacity: .55; cursor: not-allowed; }
-  button.link { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 500; }
-  .stat { display: flex; align-items: baseline; gap: 8px; }
-  .stat b { font-size: 28px; letter-spacing: -.02em; }
-  .stat span { color: var(--muted); font-size: 13px; }
-  a { color: var(--accent); }
-  .runs { list-style: none; margin: 0; padding: 0; }
-  .runs li button { width: 100%; text-align: left; border: 0; border-radius: 8px; padding: 8px 10px;
-    display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 500; background: none; }
-  .runs li button:hover, .runs li button.active { background: var(--surface-2); }
+  .hint { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+  .runs { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow-y: auto; overflow-x: hidden; }
+  .runs li > button.open { text-align: left; border: 0; border-radius: 8px; padding: 8px 6px 8px 10px; min-height: 0;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 500; }
   .runs .meta { font-size: 12px; color: var(--muted); font-weight: 400; display: block; }
+  .runs li { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
+  .runs li:hover, .runs li.active { background: var(--surface-2); }
+  .runs li > button.open { flex: 1; min-width: 0; background: none; }
+  .runs li > button.open:hover:not(:disabled) { background: none; }
+  .runs .note { font-size: 12px; color: var(--accent); font-weight: 400; display: block; }
+  .icon-btn { flex: none; width: 30px; height: 30px; min-height: 0; padding: 0; border: 0; background: none; color: var(--faint);
+    border-radius: 6px; display: grid; place-items: center; font-size: 15px; line-height: 1; opacity: .75; }
+  .runs li:hover .icon-btn, .icon-btn:focus-visible { opacity: 1; }
+  .icon-btn:hover:not(:disabled) { background: var(--err-bg); color: var(--err); }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 12px; }
+  .card-head h2 { margin: 0; }
+  .pill.cancelled { background: var(--surface-3); color: var(--muted); }
   .pill { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
   .pill.done { background: var(--ok-bg); color: var(--ok); }
   .pill.running, .pill.queued { background: var(--info-bg); color: var(--accent); }
@@ -62,122 +173,242 @@
   .job-head h2 { margin: 0; font-size: 17px; }
   .job-head .meta { color: var(--muted); font-size: 13px; }
   .steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 6px; }
-  .steps li { display: flex; gap: 10px; align-items: center; font-size: 14px; }
+  .steps li { display: flex; gap: 10px; align-items: center; }
   .steps .dot { width: 18px; height: 18px; border-radius: 50%; flex: none; display: grid; place-items: center;
     font-size: 11px; background: var(--ok-bg); color: var(--ok); font-weight: 700; }
   .steps li.now .dot { background: var(--info-bg); }
   .steps li.now .dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
     animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .25; } }
-  .notice { padding: 10px 12px; border-radius: 8px; font-size: 14px; margin-bottom: 14px; }
+  .notice { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 14px; }
   .notice.err { background: var(--err-bg); color: var(--err); }
   .notice.info { background: var(--info-bg); }
   .notice.warn { background: var(--warn-bg); color: var(--warn); }
-  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
-  table { border-collapse: collapse; width: 100%; font-size: 13px; }
-  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
-  th { background: var(--surface-2); font-weight: 600; position: sticky; top: 0; }
-  tr:last-child td { border-bottom: 0; }
-  .tag { font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); }
-  .tag.none { background: var(--warn-bg); color: var(--warn); }
   .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-  .empty { color: var(--muted); text-align: center; padding: 32px 12px; }
-  #login { max-width: 380px; margin: 12vh auto 0; }
-  [hidden] { display: none !important; }
+  .boxed { border: 1px solid var(--border); border-radius: 8px; }
+  .area-preview { font-size: 13px; padding: 9px 11px; border-radius: 8px; background: var(--surface-2); margin-bottom: 12px; }
+  .area-preview b { font-weight: 600; }
+  .area-preview.warn { background: var(--warn-bg); color: var(--warn); }
+  details.opts { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 12px; }
+  details.opts summary { cursor: pointer; padding: 9px 11px; font-size: 13px; font-weight: 600; list-style: none;
+    display: flex; justify-content: space-between; align-items: center; }
+  details.opts summary::-webkit-details-marker { display: none; }
+  details.opts summary::after { content: "▾"; color: var(--muted); transition: transform .15s ease; }
+  details.opts[open] summary::after { transform: rotate(180deg); }
+  details.opts .opts-body { padding: 2px 11px 11px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; font-weight: 500; color: var(--text); margin: 4px 0 0; cursor: pointer; }
+  .check input { width: auto; min-height: 0; margin-top: 3px; }
+
+  #login { max-width: 380px; margin: 14vh auto 0; }
+  #login h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; z-index: 60; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<div class="wrap">
 
-  <section id="login" class="card" hidden>
-    <h1>Lead Hunter<small>Enter the access key to continue</small></h1>
-    <form id="login-form" style="margin-top:16px">
-      <div class="field">
-        <label for="token">Access key</label>
-        <input id="token" type="password" autocomplete="current-password" required>
-      </div>
-      <div id="login-error" class="notice err" hidden></div>
-      <button class="primary" type="submit">Sign in</button>
-    </form>
-  </section>
-
-  <div id="app" hidden>
-    <header>
-      <h1>Lead Hunter<small>Find local businesses with no website or an outdated one</small></h1>
-      <button class="link" id="logout" type="button">Sign out</button>
-    </header>
-
-    <div class="grid">
-      <div class="stack">
-        <section class="card">
-          <h2>New search</h2>
-          <form id="search-form">
-            <div class="field">
-              <label for="niche">Business type</label>
-              <input id="niche" name="niche" maxlength="80" placeholder="e.g. roofing contractor" required>
-            </div>
-            <div class="field">
-              <label for="city">City</label>
-              <input id="city" name="city" maxlength="80" placeholder="e.g. Austin" required>
-            </div>
-            <div class="field">
-              <label for="state">State</label>
-              <select id="state" name="state" required></select>
-            </div>
-            <div id="form-error" class="notice err" hidden></div>
-            <button class="primary" id="submit" type="submit">Find leads</button>
-            <p class="hint">A search takes a few minutes. Searches run one at a time; new ones wait in line.</p>
-          </form>
-        </section>
-
-        <section class="card">
-          <h2>Leads in the sheet</h2>
-          <div class="stat"><b id="count">–</b><span>unique leads</span></div>
-          <p class="hint" style="margin-bottom:0"><a id="sheet-link" href="#" target="_blank" rel="noopener" hidden>Open Google Sheet</a></p>
-        </section>
-
-        <section class="card">
-          <h2>Recent searches</h2>
-          <ul class="runs" id="runs"></ul>
-          <p class="hint" id="runs-empty">No searches yet.</p>
-        </section>
-      </div>
-
-      <section class="card" id="detail">
-        <div class="empty" id="detail-empty">Start a search, or pick one from Recent searches to see its leads.</div>
-        <div id="detail-body" hidden>
-          <div class="job-head">
-            <div>
-              <h2 id="job-title"></h2>
-              <div class="meta" id="job-meta"></div>
-            </div>
-            <span class="pill" id="job-status"></span>
-          </div>
-          <div id="job-error" class="notice err" hidden></div>
-          <ul class="steps" id="job-steps"></ul>
-          <div id="job-results"></div>
-        </div>
-      </section>
+<section id="login" class="card pad" hidden>
+  <h1>Lead Hunter<small>Enter the access key to continue</small></h1>
+  <form id="login-form" style="margin-top:16px">
+    <div class="field">
+      <label for="token">Access key</label>
+      <input id="token" type="password" autocomplete="current-password" required>
     </div>
-  </div>
+    <div id="login-error" class="notice err" hidden></div>
+    <button class="primary" style="width:100%" type="submit">Sign in</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header class="topbar">
+    <div class="topbar-in">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">L</span><span class="brand-name">Lead Hunter</span></div>
+      <nav class="tabs" role="tablist">
+        <button class="tab" role="tab" id="tab-leads" data-view="leads" aria-selected="true">Leads <span class="badge num" id="tab-leads-count">–</span></button>
+        <button class="tab" role="tab" id="tab-searches" data-view="searches" aria-selected="false">Searches <span class="badge" id="tab-searches-badge" hidden></span></button>
+      </nav>
+      <span class="spacer"></span>
+      <button class="ghost small" id="new-search-top" type="button">+ New search</button>
+      <button class="ghost small" id="logout" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- LEADS -->
+    <section id="view-leads">
+      <div class="stats" id="stats"></div>
+
+      <div class="card">
+        <div class="filters">
+          <div class="search">
+            <label for="f-q">Search</label>
+            <input id="f-q" type="search" placeholder="Business, email, phone, city, domain…" autocomplete="off">
+          </div>
+          <div><label for="f-state">State</label><select id="f-state"></select></div>
+          <div><label for="f-category">Business type</label><select id="f-category"></select></div>
+          <div><label for="f-website">Website</label>
+            <select id="f-website">
+              <option value="">Any</option><option value="none">No website</option>
+              <option value="placeholder">Placeholder page</option><option value="outdated">Outdated site</option>
+            </select></div>
+          <div><label for="f-phone">Phone</label>
+            <select id="f-phone">
+              <option value="">Any</option><option value="mobile">Mobile</option><option value="landline">Landline</option>
+              <option value="voip">VoIP</option><option value="unchecked">Not checked</option><option value="nophone">No phone</option>
+            </select></div>
+          <div><label for="f-email">Email</label>
+            <select id="f-email"><option value="">Any</option><option value="yes">Has email</option><option value="no">No email</option></select></div>
+          <div><label for="f-date">Added</label>
+            <select id="f-date"><option value="">Any time</option><option value="0">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></div>
+          <div><button type="button" id="f-clear" class="ghost">Clear</button></div>
+        </div>
+
+        <div class="listbar">
+          <div id="result-count" class="muted num"></div>
+          <div class="actions">
+            <button type="button" class="small" id="reload-leads">Refresh</button>
+            <button type="button" class="small primary" id="export">Export CSV</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr id="lead-head"></tr></thead>
+            <tbody id="lead-rows"></tbody>
+          </table>
+          <div id="lead-empty" class="empty" hidden></div>
+        </div>
+
+        <div class="pager" id="pager">
+          <div class="muted num" id="page-info"></div>
+          <div class="ctl">
+            <label for="page-size" style="margin:0">Rows</label>
+            <select id="page-size"><option>25</option><option selected>50</option><option>100</option><option>250</option></select>
+            <button type="button" class="small" id="prev">Previous</button>
+            <button type="button" class="small" id="next">Next</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEARCHES -->
+    <section id="view-searches" hidden>
+      <div class="grid">
+        <div class="stack">
+          <section class="card pad">
+            <h2>New search</h2>
+            <form id="search-form">
+              <div class="field">
+                <label for="niche">Business type</label>
+                <input id="niche" name="niche" maxlength="80" placeholder="e.g. roofing contractor" required>
+              </div>
+              <div class="field">
+                <label for="city">City</label>
+                <input id="city" name="city" maxlength="80" placeholder="e.g. Austin" required>
+              </div>
+              <div class="field">
+                <label for="state">State</label>
+                <select id="state" name="state" required></select>
+              </div>
+              <div id="area-preview" class="area-preview" hidden></div>
+              <details class="opts" id="opts">
+                <summary>Search options</summary>
+                <div class="opts-body">
+                  <div class="field">
+                    <label for="o-area">Part of the city</label>
+                    <select id="o-area"><option value="">Next area not searched yet (recommended)</option></select>
+                    <p class="hint">Each repeat search of the same business type and city moves to a new part of the city, so it finds different businesses.</p>
+                  </div>
+                  <div class="two">
+                    <div class="field">
+                      <label for="o-depth">Result pages (20 each)</label>
+                      <select id="o-depth"></select>
+                    </div>
+                    <div class="field">
+                      <label for="o-radius">Area radius</label>
+                      <select id="o-radius"></select>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="o-zoom">Map zoom</label>
+                    <select id="o-zoom">
+                      <option value="13">13: wide, bigger businesses</option><option value="14">14</option>
+                      <option value="15">15: normal</option><option value="16">16</option>
+                      <option value="17">17: close, nearby businesses only</option>
+                    </select>
+                  </div>
+                  <label class="check"><input type="checkbox" id="o-seen"> Re-check businesses seen in earlier searches</label>
+                  <p class="hint" id="o-hint">More result pages find more businesses per search, but each page is one more request to Google.</p>
+                </div>
+              </details>
+              <div id="form-error" class="notice err" hidden></div>
+              <button class="primary" style="width:100%" id="submit" type="submit">Find leads</button>
+              <p class="hint" id="budget"></p>
+              <p class="hint">Searches run one at a time and are spaced out so Google doesn't block the scraper, so a new one may wait a while before it starts.</p>
+            </form>
+          </section>
+
+          <section class="card pad">
+            <div class="card-head"><h2>Queue</h2><span class="muted num" id="queue-count" style="font-size:12px"></span></div>
+            <ul class="runs" id="queue"></ul>
+            <p class="hint" id="queue-empty" style="margin:0">Nothing waiting. New searches line up here and run one at a time.</p>
+          </section>
+
+          <section class="card pad">
+            <h2>Search history</h2>
+            <ul class="runs" id="runs"></ul>
+            <p class="hint" id="runs-empty" style="margin:0">No finished searches yet.</p>
+          </section>
+        </div>
+
+        <section class="card pad" id="detail">
+          <div class="empty" id="detail-empty"><b>No search selected</b>Start a search, or pick one from the history to see its progress and the leads it found.</div>
+          <div id="detail-body" hidden>
+            <div class="job-head">
+              <div>
+                <h2 id="job-title"></h2>
+                <div class="meta" id="job-meta"></div>
+              </div>
+              <span class="pill" id="job-status"></span>
+            </div>
+            <div id="job-error" class="notice err" hidden></div>
+            <ul class="steps" id="job-steps"></ul>
+            <div id="job-results"></div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="drawer-root" hidden>
+  <div class="overlay" id="overlay"></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title">
+    <div class="drawer-head">
+      <div style="flex:1;min-width:0">
+        <h2 id="d-title"></h2>
+        <div class="muted" id="d-sub" style="font-size:13px"></div>
+      </div>
+      <button type="button" class="ghost small" id="d-close" aria-label="Close">Close</button>
+    </div>
+    <div class="drawer-body" id="d-body"></div>
+  </aside>
 </div>
 
 <script>
 const STATES = ["AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY"];
-const STEP_ORDER = ["search_places","split_places","scrape_and_extract_email","validate_phones","ai_verify","dedupe_against_sheet","write_sheet"];
+const STEP_ORDER = ["search_places","split_places","scrape_and_extract_email","validate_phones","ai_verify","dedupe_leads","save_leads"];
 const STEP_RUNNING = {
   search_places: "Searching Google Maps…",
   split_places: "Filtering businesses…",
-  scrape_and_extract_email: "Checking websites and finding emails…",
+  scrape_and_extract_email: "Reading websites and finding emails…",
   validate_phones: "Checking phone numbers…",
   ai_verify: "Verifying businesses…",
-  dedupe_against_sheet: "Comparing with the sheet…",
-  write_sheet: "Saving to the Google Sheet…",
+  dedupe_leads: "Comparing with saved leads…",
+  save_leads: "Saving to the database…",
 };
-const COLUMNS = [
-  ["Business_Name","Business"], ["Phone","Phone"], ["Email","Email"], ["Website_Status","Website"],
-  ["Website_Issue","Issue"], ["Rating","Rating"], ["Reviews","Reviews"], ["Line_Type","Line"], ["Maps_URL","Map"],
-];
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -185,15 +416,15 @@ const store = {
   set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} },
 };
 let token = store.get("lh_token");
-let selectedId = null;
 let pollTimer = null;
 
 function el(tag, attrs = {}, ...children) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
     if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
   }
-  for (const c of children.flat()) if (c != null) n.append(c instanceof Node ? c : String(c));
+  for (const c of children.flat()) if (c != null && c !== "") n.append(c instanceof Node ? c : String(c));
   return n;
 }
 
@@ -208,60 +439,350 @@ async function api(path, opts = {}) {
   }
   return r.json();
 }
-
-function showLogin(message) {
-  clearInterval(pollTimer);
-  $("#app").hidden = true; $("#login").hidden = false;
-  $("#login-error").hidden = !message; $("#login-error").textContent = message || "";
-  $("#token").focus();
-}
-
-async function showApp() {
-  $("#login").hidden = true; $("#app").hidden = false;
-  loadCount(); await loadRuns();
-  clearInterval(pollTimer);
-  pollTimer = setInterval(tick, 3000);
-}
-
 async function handle(promise) {
   try { return await promise; }
   catch (e) { if (e instanceof Unauthorized) { store.set("lh_token", ""); showLogin("Your access key is no longer valid."); } throw e; }
 }
 
-async function loadCount() {
-  try {
-    const d = await handle(api("/api/count"));
-    $("#count").textContent = d.count.toLocaleString();
-    if (d.sheet_url && /^https:\/\/docs\.google\.com\//.test(d.sheet_url)) { $("#sheet-link").href = d.sheet_url; $("#sheet-link").hidden = false; }
-  } catch (e) { if (!(e instanceof Unauthorized)) $("#count").textContent = "?"; }
+let toastTimer;
+function toast(msg) {
+  document.querySelector(".toast")?.remove();
+  const t = el("div", { class: "toast", role: "status" }, msg); document.body.append(t);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 1800);
 }
 
+/* ---------- Lead helpers ---------- */
+const safeUrl = (u, pattern) => typeof u === "string" && pattern.test(u) ? u : "";
+const isEmail = (s) => typeof s === "string" && /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(s);
+const digits = (s) => String(s || "").replace(/\D/g, "");
+
+function websiteKind(l) {
+  const s = String(l.Website_Status || "").toLowerCase().trim();
+  if (!s || s === "none" || s.startsWith("none") || s.startsWith("no ") || s.startsWith("no_")) return "none";
+  if (s.includes("placeholder") || s.includes("parked") || s.includes("not conne") || s.includes("coming soon")) return "placeholder";
+  return "outdated";
+}
+const WEBSITE_LABEL = { none: "No website", placeholder: "Placeholder page", outdated: "Outdated site" };
+
+function phoneKind(l) {
+  if (!digits(l.Phone)) return "nophone";
+  if (l.Is_VoIP === "yes" || l.Line_Type === "voip") return "voip";
+  if (l.Line_Type === "mobile" || l.Line_Type === "landline") return l.Line_Type;
+  if (l.Line_Type) return "other";
+  return "unchecked";
+}
+const PHONE_LABEL = { mobile: "Mobile", landline: "Landline", voip: "VoIP", other: "Unknown", unchecked: "Not checked", nophone: "No phone" };
+
+function daysAgo(iso) {
+  if (!iso) return Infinity;
+  const [y, m, d] = iso.split("-").map(Number);
+  const then = new Date(y, m - 1, d), now = new Date();
+  return Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - then) / 86400000);
+}
+function fmtDate(iso) {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+}
+function relDate(iso) {
+  const n = daysAgo(iso);
+  return n === 0 ? "Today" : n === 1 ? "Yesterday" : n < 7 ? `${n} days ago` : fmtDate(iso);
+}
+
+/* ---------- Leads view ---------- */
+let allLeads = [];
+let view = { page: 1, size: 50, sort: "Date_Added", dir: -1 };
+const F = { q: $("#f-q"), state: $("#f-state"), category: $("#f-category"), website: $("#f-website"),
+  phone: $("#f-phone"), email: $("#f-email"), date: $("#f-date") };
+
+const LEAD_COLS = [
+  { key: "Business_Name", label: "Business", sort: (l) => String(l.Business_Name || "").toLowerCase() },
+  { key: "City", label: "Location", sort: (l) => `${l.State || ""} ${l.City || ""}`.toLowerCase() },
+  { key: "Phone", label: "Phone" },
+  { key: "Email", label: "Email", sort: (l) => String(l.Email || "~").toLowerCase() },
+  { key: "Website_Status", label: "Website", sort: (l) => websiteKind(l) },
+  { key: "Rating", label: "Rating", sort: (l) => Number(l.Rating) || 0 },
+  { key: "Reviews", label: "Reviews", sort: (l) => Number(l.Reviews) || 0 },
+  { key: "Date_Added", label: "Added", sort: (l) => l.Date_Added || "" },
+];
+
+async function loadLeads() {
+  const btn = $("#reload-leads"); btn.disabled = true;
+  try {
+    allLeads = await handle(api("/api/leads"));
+    fillFilterOptions(); renderStats(); renderLeads();
+  } catch (e) {
+    if (!(e instanceof Unauthorized)) { $("#lead-empty").hidden = false;
+      $("#lead-empty").replaceChildren(el("b", {}, "Could not load the leads"), e.message); }
+  } finally { btn.disabled = false; }
+}
+
+function fillSelect(select, anyLabel, values) {
+  const keep = select.value;
+  select.replaceChildren(el("option", { value: "" }, anyLabel), ...values.map(([v, n]) => el("option", { value: v }, `${v} (${n})`)));
+  select.value = values.some(([v]) => v === keep) ? keep : "";
+}
+function countBy(fn) {
+  const m = new Map();
+  for (const l of allLeads) { const v = fn(l); if (v) m.set(v, (m.get(v) || 0) + 1); }
+  return [...m];
+}
+function fillFilterOptions() {
+  fillSelect(F.state, "All states", countBy((l) => l.State).sort((a, b) => a[0].localeCompare(b[0])));
+  fillSelect(F.category, "All types", countBy((l) => l.Category).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
+}
+
+function filtered(except) {
+  const q = F.q.value.trim().toLowerCase(), qd = digits(q);
+  return allLeads.filter((l) => {
+    if (q) {
+      const hay = [l.Business_Name, l.Email, l.All_Emails, l.City, l.State, l.Address, l.Category, l.Domain, l.Website, l.Carrier]
+        .filter(Boolean).join(" ").toLowerCase();
+      if (!hay.includes(q) && !(qd.length >= 3 && digits(l.Phone).includes(qd))) return false;
+    }
+    if (F.state.value && l.State !== F.state.value) return false;
+    if (F.category.value && l.Category !== F.category.value) return false;
+    if (except !== "website" && F.website.value && websiteKind(l) !== F.website.value) return false;
+    if (except !== "phone" && F.phone.value && phoneKind(l) !== F.phone.value) return false;
+    if (except !== "email" && F.email.value && (F.email.value === "yes") !== isEmail(l.Email)) return false;
+    if (except !== "date" && F.date.value !== "" && daysAgo(l.Date_Added) > Number(F.date.value)) return false;
+    return true;
+  });
+}
+
+const STAT_DEFS = [
+  { id: "all", label: "Total leads", count: (L) => L.length, apply: () => { F.website.value = F.phone.value = F.email.value = F.date.value = ""; } },
+  { id: "none", label: "No website", count: (L) => L.filter((l) => websiteKind(l) === "none").length,
+    on: () => F.website.value === "none", apply: () => { F.website.value = F.website.value === "none" ? "" : "none"; } },
+  { id: "email", label: "With email", count: (L) => L.filter((l) => isEmail(l.Email)).length,
+    on: () => F.email.value === "yes", apply: () => { F.email.value = F.email.value === "yes" ? "" : "yes"; } },
+  { id: "mobile", label: "Mobile phones", count: (L) => L.filter((l) => phoneKind(l) === "mobile").length,
+    on: () => F.phone.value === "mobile", apply: () => { F.phone.value = F.phone.value === "mobile" ? "" : "mobile"; } },
+  { id: "week", label: "Added last 7 days", count: (L) => L.filter((l) => daysAgo(l.Date_Added) <= 7).length,
+    on: () => F.date.value === "7", apply: () => { F.date.value = F.date.value === "7" ? "" : "7"; } },
+];
+function renderStats() {
+  const total = allLeads.length;
+  $("#tab-leads-count").textContent = total.toLocaleString();
+  $("#stats").replaceChildren(...STAT_DEFS.map((s) => {
+    const n = s.count(allLeads);
+    return el("button", { type: "button", class: `stat${s.on?.() ? " on" : ""}`, "aria-pressed": s.on ? String(!!s.on()) : null,
+      title: s.id === "all" ? "Show all leads" : `Show only: ${s.label.toLowerCase()}`,
+      onclick: () => { s.apply(); view.page = 1; renderStats(); renderLeads(); } },
+      el("div", { class: "label" }, s.label),
+      el("div", { class: "value num" }, n.toLocaleString()),
+      el("div", { class: "sub num" }, s.id === "all" ? "saved in the database" : total ? `${Math.round((n / total) * 100)}% of all leads` : "—"));
+  }));
+}
+
+function sortedRows(rows) {
+  const col = LEAD_COLS.find((c) => c.key === view.sort);
+  if (!col?.sort) return rows;
+  return rows.map((l, i) => [col.sort(l), i, l]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]) * (a[0] === b[0] ? 1 : view.dir)).map((x) => x[2]);
+}
+
+function renderHead() {
+  $("#lead-head").replaceChildren(...LEAD_COLS.map((c) => {
+    if (!c.sort) return el("th", { scope: "col" }, c.label);
+    const active = view.sort === c.key;
+    return el("th", { scope: "col", "aria-sort": active ? (view.dir > 0 ? "ascending" : "descending") : null },
+      el("button", { type: "button", onclick: () => {
+        if (view.sort === c.key) view.dir *= -1; else { view.sort = c.key; view.dir = ["Business_Name", "City", "Email", "Website_Status"].includes(c.key) ? 1 : -1; }
+        renderLeads();
+      } }, c.label, el("span", { class: "arrow", "aria-hidden": "true" }, active ? (view.dir > 0 ? "▲" : "▼") : "")));
+  }));
+}
+
+function websiteCell(l) {
+  const kind = websiteKind(l);
+  const site = safeUrl(l.Website, /^https?:\/\//i);
+  const issue = l.Website_Issue && l.Website_Issue !== "no_website" ? String(l.Website_Issue).replaceAll("_", " ").replaceAll("|", ", ") : "";
+  return el("td", {},
+    el("span", { class: `tag ${kind}` }, WEBSITE_LABEL[kind]),
+    site ? el("div", { class: "sub clip" }, el("a", { href: site, target: "_blank", rel: "noopener nofollow", onclick: (e) => e.stopPropagation() }, site.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, ""))) :
+      l.Domain ? el("div", { class: "sub clip" }, l.Domain) : null,
+    issue ? el("div", { class: "sub clip", title: issue }, issue) : null);
+}
+function phoneCell(l) {
+  if (!l.Phone) return el("td", { class: "muted" }, "—");
+  const kind = phoneKind(l);
+  return el("td", { class: "nowrap" },
+    el("a", { href: `tel:${String(l.Phone).replace(/[^0-9+]/g, "")}`, onclick: (e) => e.stopPropagation(), class: "num" }, l.Phone),
+    el("div", {}, el("span", { class: `tag ${kind === "mobile" ? "mobile" : kind === "voip" ? "voip" : ""}` }, PHONE_LABEL[kind])));
+}
+function emailCell(l) {
+  if (!isEmail(l.Email)) return el("td", { class: "muted" }, "—");
+  const extra = String(l.All_Emails || "").split(",").map((s) => s.trim()).filter((s) => s && s.toLowerCase() !== l.Email.toLowerCase()).length;
+  return el("td", {}, el("a", { href: `mailto:${l.Email}`, onclick: (e) => e.stopPropagation(), class: "clip", style: "display:inline-block;vertical-align:bottom" }, l.Email),
+    extra ? el("div", { class: "sub" }, `+${extra} more`) : null);
+}
+
+function renderLeads() {
+  renderHead();
+  const rows = sortedRows(filtered());
+  const pages = Math.max(1, Math.ceil(rows.length / view.size));
+  view.page = Math.min(view.page, pages);
+  const start = (view.page - 1) * view.size, slice = rows.slice(start, start + view.size);
+  const active = Object.values(F).some((f) => f.value);
+
+  $("#result-count").textContent = active ? `${rows.length.toLocaleString()} of ${allLeads.length.toLocaleString()} leads match` : `${allLeads.length.toLocaleString()} leads`;
+  $("#export").textContent = active ? `Export ${rows.length.toLocaleString()} (CSV)` : "Export all (CSV)";
+  $("#export").disabled = !rows.length;
+  $("#f-clear").disabled = !active;
+
+  $("#lead-rows").replaceChildren(...slice.map((l) => el("tr", { tabindex: "0", onclick: () => openLead(l),
+      onkeydown: (e) => { if (e.key === "Enter") openLead(l); } },
+    el("td", {}, el("div", { class: "main" }, l.Business_Name || "(no name)"), l.Category ? el("div", { class: "sub clip" }, l.Category) : null),
+    el("td", { class: "nowrap" }, [l.City, l.State].filter(Boolean).join(", ") || "—"),
+    phoneCell(l), emailCell(l), websiteCell(l),
+    el("td", { class: "nowrap num" }, l.Rating ? [el("span", { class: "stars", "aria-hidden": "true" }, "★ "), Number(l.Rating).toFixed(1)] : el("span", { class: "muted" }, "—")),
+    el("td", { class: "num" }, l.Reviews != null && l.Reviews !== "" ? Number(l.Reviews).toLocaleString() : el("span", { class: "muted" }, "—")),
+    el("td", { class: "nowrap", title: fmtDate(l.Date_Added) }, relDate(l.Date_Added)))));
+
+  const empty = $("#lead-empty");
+  empty.hidden = rows.length > 0;
+  if (!rows.length) empty.replaceChildren(...(allLeads.length
+    ? [el("b", {}, "No leads match these filters"), "Try clearing a filter or searching for something else."]
+    : [el("b", {}, "No leads saved yet"), "Run a search and the leads it finds will show up here."]));
+  $("#pager").hidden = rows.length <= 25 && view.page === 1;
+  $("#page-info").textContent = rows.length ? `Showing ${start + 1}–${start + slice.length} of ${rows.length.toLocaleString()} · page ${view.page} of ${pages}` : "";
+  $("#prev").disabled = view.page <= 1;
+  $("#next").disabled = view.page >= pages;
+  renderStatsState();
+}
+function renderStatsState() {
+  document.querySelectorAll("#stats .stat").forEach((b, i) => {
+    const on = !!STAT_DEFS[i].on?.(); b.classList.toggle("on", on); if (STAT_DEFS[i].on) b.setAttribute("aria-pressed", String(on));
+  });
+}
+
+/* ---------- Lead drawer ---------- */
+let lastFocus = null;
+function openLead(l) {
+  lastFocus = document.activeElement;
+  $("#d-title").textContent = l.Business_Name || "(no name)";
+  $("#d-sub").textContent = [l.Category, [l.City, l.State].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+  const copyBtn = (v) => el("button", { type: "button", class: "copy", onclick: () => navigator.clipboard?.writeText(v).then(() => toast("Copied"), () => toast("Could not copy")) }, "Copy");
+  const row = (label, value, copy) => value == null || value === "" ? null :
+    [el("dt", {}, label), el("dd", {}, el("span", {}, value), copy ? copyBtn(copy) : null)];
+  const link = (u, text) => { const s = safeUrl(u, /^https?:\/\//i); return s ? el("a", { href: s, target: "_blank", rel: "noopener nofollow" }, text || s) : (u || null); };
+  const section = (title, ...rows) => { const items = rows.flat().filter(Boolean); return items.length ? el("div", { class: "section" }, el("h3", {}, title), el("dl", {}, items)) : null; };
+  const kind = phoneKind(l), wkind = websiteKind(l);
+  const maps = safeUrl(l.Maps_URL, /^https:\/\/(www\.)?google\.[a-z.]+\/maps|^https:\/\/maps\.google\./i);
+
+  $("#d-body").replaceChildren(...[
+    section("Contact",
+      row("Phone", l.Phone ? el("a", { href: `tel:${String(l.Phone).replace(/[^0-9+]/g, "")}` }, l.Phone) : null, l.Phone),
+      row("Phone type", l.Phone ? el("span", { class: `tag ${kind === "mobile" ? "mobile" : kind === "voip" ? "voip" : ""}` }, PHONE_LABEL[kind]) : null),
+      row("Carrier", l.Carrier), row("Phone check", l.Phone_Valid),
+      row("Email", isEmail(l.Email) ? el("a", { href: `mailto:${l.Email}` }, l.Email) : l.Email, l.Email),
+      row("All emails", l.All_Emails && l.All_Emails !== l.Email ? l.All_Emails : null, l.All_Emails),
+      row("Email check", l.Email_MX), row("Contact type", l.Contact_Type)),
+    section("Business",
+      row("Address", l.Address ? el("a", { href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.Address)}`, target: "_blank", rel: "noopener" }, l.Address) : null, l.Address),
+      row("Rating", l.Rating ? `★ ${Number(l.Rating).toFixed(1)}${l.Reviews ? ` from ${Number(l.Reviews).toLocaleString()} reviews` : ""}` : null),
+      row("Google Maps", maps ? el("a", { href: maps, target: "_blank", rel: "noopener" }, "Open in Google Maps") : null),
+      row("Verified", l.Verified ? `${l.Verified}${l.Verify_Confidence ? ` (${Math.round(Number(l.Verify_Confidence) * (Number(l.Verify_Confidence) <= 1 ? 100 : 1))}% sure)` : ""}` : null),
+      row("Verify note", l.Verify_Reason)),
+    section("Website",
+      row("Status", el("span", { class: `tag ${wkind}` }, WEBSITE_LABEL[wkind])),
+      row("Details", l.Website_Status && l.Website_Status.toLowerCase() !== "none" ? l.Website_Status : null),
+      row("Website", link(l.Website)), row("Issue", l.Website_Issue && l.Website_Issue !== "no_website" ? String(l.Website_Issue).replaceAll("_", " ").replaceAll("|", ", ") : null),
+      row("Quality", l.Website_Quality), row("Domain", l.Domain), row("Domain registered", fmtDate(l.Domain_Registered))),
+    section("Where it came from",
+      row("Added", fmtDate(l.Date_Added)), row("Source", l.Source), row("Source page", link(l.Source_URL))),
+  ].filter(Boolean));
+  $("#drawer-root").hidden = false;
+  $("#d-close").focus();
+}
+function closeLead() { $("#drawer-root").hidden = true; lastFocus?.focus?.(); }
+
+/* ---------- CSV ---------- */
+function csvCell(v) {
+  let s = v == null ? "" : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+}
+function saveCsv(leads, filename) {
+  const keys = [...new Set(leads.flatMap((l) => Object.keys(l)))];
+  const csv = "﻿" + [keys, ...leads.map((l) => keys.map((k) => l[k]))].map((r) => r.map(csvCell).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = el("a", { href: url, download: filename.replace(/[^a-z0-9.\-]+/gi, "-").toLowerCase() });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function exportLeads() {
+  const rows = sortedRows(filtered());
+  const parts = [F.state.value, F.category.value, F.website.value, F.phone.value].filter(Boolean);
+  saveCsv(rows, `leads-${parts.length ? parts.join("-") + "-" : ""}${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
+/* ---------- Searches view ---------- */
+let selectedId = null;
+let runsCache = [];
 function placeLabel(j) { return `${j.city}, ${j.state}`; }
 function fmtTime(ts) { return ts ? new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""; }
 function fmtDuration(a, b) {
   if (!a) return "";
   const s = Math.max(0, Math.round((b || Date.now() / 1000) - a));
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 }
 function statusText(j) {
-  return { queued: "Waiting", running: "Running", done: `${j.lead_count ?? j.leads?.length ?? 0} leads`, failed: "Failed" }[j.status];
+  const n = j.lead_count ?? j.leads?.length ?? 0;
+  return { queued: "Queued", running: j.note && /^Waiting/.test(j.note) ? "Waiting" : "Running", done: `${n} new lead${n === 1 ? "" : "s"}`,
+    failed: "Failed", cancelled: "Removed" }[j.status];
 }
 
-let runsCache = [];
+const TRASH_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
+const isActive = (j) => j.status === "queued" || j.status === "running";
+
+function runItem(j, action) {
+  const where = j.area ? j.area.split(":")[0] : j.options?.area != null ? `area ${j.options.area + 1}` : "";
+  return el("li", { class: j.id === selectedId ? "active" : "" },
+    el("button", { type: "button", class: "open", onclick: () => selectJob(j.id) },
+      el("span", { style: "min-width:0" }, j.niche,
+        el("span", { class: "meta" }, `${placeLabel(j)}${where ? ` · ${where}` : ""} · ${fmtTime(j.created)}`),
+        j.status === "running" && j.note ? el("span", { class: "note" }, j.note.replace(/ \(.*\)$/, "")) : null),
+      el("span", { class: `pill ${j.status}` }, statusText(j))),
+    action);
+}
+
+async function cancelRun(j) {
+  if (j.status === "running" && !/^Waiting/.test(j.note || "")
+      && !confirm(`Stop "${j.niche} in ${placeLabel(j)}"? It is already searching; it will stop before its next step and save no leads.`)) return;
+  try { await handle(api(`/api/runs/${encodeURIComponent(j.id)}/cancel`, { method: "POST" })); toast("Removed from the queue"); }
+  catch (e) { if (!(e instanceof Unauthorized)) toast(e.message); }
+  await loadRuns(); if (selectedId === j.id) loadJob(); loadSearchOptions().catch(() => {});
+}
+
+async function deleteRun(j) {
+  if (!confirm(`Delete "${j.niche} in ${placeLabel(j)}" from the search history? Its saved leads stay in the Leads tab.`)) return;
+  try { await handle(api(`/api/runs/${encodeURIComponent(j.id)}`, { method: "DELETE" })); toast("Deleted"); }
+  catch (e) { if (!(e instanceof Unauthorized)) toast(e.message); return; }
+  if (selectedId === j.id) { selectedId = null; $("#detail-empty").hidden = false; $("#detail-body").hidden = true; }
+  await loadRuns();
+}
+
 async function loadRuns() {
   runsCache = await handle(api("/api/runs"));
-  const list = $("#runs"); list.replaceChildren();
-  $("#runs-empty").hidden = runsCache.length > 0;
-  for (const j of runsCache.slice(0, 15)) {
-    list.append(el("li", {},
-      el("button", { type: "button", class: j.id === selectedId ? "active" : "", onclick: () => selectJob(j.id) },
-        el("span", {}, j.niche, el("span", { class: "meta" }, `${placeLabel(j)} · ${fmtTime(j.created)}`)),
-        el("span", { class: `pill ${j.status}` }, statusText(j)))));
-  }
+  const queue = runsCache.filter(isActive), history = runsCache.filter((j) => !isActive(j));
+  $("#queue").replaceChildren(...queue.map((j, i) => runItem(j,
+    el("button", { type: "button", class: "icon-btn", title: "Remove from the queue", "aria-label": `Remove ${j.niche} in ${placeLabel(j)} from the queue`,
+      onclick: () => cancelRun(j) }, "✕"))));
+  $("#queue-empty").hidden = queue.length > 0;
+  $("#queue-count").textContent = queue.length ? `${queue.length} search${queue.length === 1 ? "" : "es"}` : "";
+  $("#runs").replaceChildren(...history.map((j) => runItem(j,
+    el("button", { type: "button", class: "icon-btn", title: "Delete from history", "aria-label": `Delete ${j.niche} in ${placeLabel(j)} from the history`,
+      onclick: () => deleteRun(j) }, el("span", { class: "trash", "aria-hidden": "true" })))));
+  for (const t of document.querySelectorAll("#runs .trash")) t.innerHTML = TRASH_SVG;
+  $("#runs-empty").hidden = history.length > 0;
+  const active = queue.length;
+  const badge = $("#tab-searches-badge");
+  badge.hidden = !active; badge.className = "badge live"; badge.textContent = active ? `${active} active` : "";
 }
 
 async function selectJob(id) {
   selectedId = id;
+  setView("searches");
   await loadRuns();
   await loadJob();
 }
@@ -277,72 +798,151 @@ async function loadJob() {
 function renderJob(j) {
   $("#detail-empty").hidden = true; $("#detail-body").hidden = false;
   $("#job-title").textContent = `${j.niche} in ${placeLabel(j)}`;
-  const timing = j.status === "queued" ? "Waiting for the previous search to finish"
-    : `Started ${fmtTime(j.started)} · ${j.finished ? "took" : "running for"} ${fmtDuration(j.started, j.finished)}`;
-  $("#job-meta").textContent = timing;
+  const o = j.options || {};
+  const optText = [o.area != null ? `area ${o.area + 1} chosen` : "", o.depth ? `${o.depth} pages` : "", o.radius_km ? `${o.radius_km} km radius` : "",
+    o.zoom ? `zoom ${o.zoom}` : "", o.include_seen ? "re-checking seen businesses" : ""].filter(Boolean).join(", ");
+  $("#job-meta").textContent = [j.status === "queued" ? `Added ${fmtTime(j.created)} · waiting for the searches before it to finish`
+    : `Started ${fmtTime(j.started)} · ${j.finished ? "took" : "running for"} ${fmtDuration(j.started, j.finished)}`,
+    j.area ? `Searched ${j.area}` : "", optText ? `Options: ${optText}` : ""].filter(Boolean).join(" · ");
   const pill = $("#job-status"); pill.className = `pill ${j.status}`; pill.textContent = statusText(j);
   $("#job-error").hidden = !j.error; $("#job-error").textContent = j.error ? `Something went wrong: ${j.error}` : "";
 
   const steps = $("#job-steps"); steps.replaceChildren();
-  for (const s of j.steps) steps.append(el("li", {}, el("span", { class: "dot" }, "✓"), s.message));
+  for (const s of j.steps) steps.append(el("li", {}, el("span", { class: "dot", "aria-hidden": "true" }, "✓"), s.message));
   if (j.status === "running") {
     const done = new Set(j.steps.map((s) => s.node));
     const next = STEP_ORDER.find((n) => !done.has(n));
-    if (next) steps.append(el("li", { class: "now" }, el("span", { class: "dot" }), STEP_RUNNING[next]));
+    if (next) steps.append(el("li", { class: "now" }, el("span", { class: "dot", "aria-hidden": "true" }), j.note || STEP_RUNNING[next]));
   }
 
   const results = $("#job-results"); results.replaceChildren();
-  if (j.status === "done") results.append(j.leads.length ? resultsTable(j) : el("div", { class: "notice warn" },
-    "No new leads this time. Every business found was filtered out or is already in the sheet. Try another city or business type."));
+  if (j.status === "done") results.append(j.leads.length ? jobTable(j) : el("div", { class: "notice warn" },
+    "No new leads this time. Every business found was filtered out or is already saved. Try another city or business type."));
+  else if (j.status === "cancelled") results.append(el("div", { class: "notice warn" },
+    "Removed from the queue. It saved no leads."));
   else if (j.status === "running" || j.status === "queued") results.append(el("div", { class: "notice info" },
-    "You can leave this page open or come back later. Results appear here when the search finishes."));
+    "You can leave this page or close it. The search keeps running on the server, and its leads appear in the Leads tab when it finishes."));
 }
 
-function safeUrl(u, pattern) { return typeof u === "string" && pattern.test(u) ? u : ""; }
-
-function resultsTable(j) {
-  const head = el("tr", {}, COLUMNS.map(([, label]) => el("th", {}, label)));
-  const rows = j.leads.map((l) => el("tr", {}, COLUMNS.map(([key]) => {
-    const v = l[key] ?? "";
-    if (key === "Maps_URL") { const u = safeUrl(v, /^https:\/\/www\.google\.com\/maps/); return el("td", {}, u ? el("a", { href: u, target: "_blank", rel: "noopener" }, "Open") : ""); }
-    if (key === "Email") return el("td", {}, v ? el("a", { href: `mailto:${v}` }, v) : "");
-    if (key === "Phone") return el("td", {}, v ? el("a", { href: `tel:${String(v).replace(/[^0-9+]/g, "")}` }, v) : "");
-    if (key === "Website_Status") {
-      if (v === "none") return el("td", {}, el("span", { class: "tag none" }, "No website"));
-      const u = safeUrl(l.Website, /^https?:\/\//i);
-      return el("td", {}, u ? el("a", { href: u, target: "_blank", rel: "noopener nofollow" }, "Outdated site") : "Outdated site");
-    }
-    if (key === "Website_Issue") return el("td", {}, v && v !== "no_website" ? el("span", { class: "tag" }, String(v).replaceAll("_", " ").replaceAll("|", ", ")) : "");
-    return el("td", {}, v);
-  })));
+function jobTable(j) {
   return el("div", {},
     el("div", { class: "toolbar" },
-      el("strong", {}, `${j.leads.length} new lead${j.leads.length === 1 ? "" : "s"} saved to the sheet`),
-      el("button", { type: "button", onclick: () => downloadCsv(j) }, "Download CSV")),
-    el("div", { class: "table-wrap" }, el("table", {}, el("thead", {}, head), el("tbody", {}, rows))));
+      el("strong", {}, `${j.leads.length} new lead${j.leads.length === 1 ? "" : "s"} saved`),
+      el("div", { style: "display:flex;gap:8px" },
+        el("button", { type: "button", class: "small", onclick: () => saveCsv(j.leads, `leads-${j.niche}-${j.city}-${j.state}.csv`) }, "Download CSV"))),
+    el("div", { class: "table-wrap boxed" }, el("table", {},
+      el("thead", {}, el("tr", {}, ["Business", "Phone", "Email", "Website", "Rating"].map((h) => el("th", { scope: "col" }, h)))),
+      el("tbody", {}, j.leads.map((l) => el("tr", { tabindex: "0", onclick: () => openLead(l), onkeydown: (e) => { if (e.key === "Enter") openLead(l); } },
+        el("td", {}, el("div", { class: "main" }, l.Business_Name || "(no name)")),
+        phoneCell(l), emailCell(l), websiteCell(l),
+        el("td", { class: "nowrap num" }, l.Rating ? `★ ${Number(l.Rating).toFixed(1)} · ${Number(l.Reviews || 0).toLocaleString()}` : "—")))))));
 }
 
-function csvCell(v) {
-  let s = v == null ? "" : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
-  return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+/* ---------- Search options and city areas ---------- */
+let optionDefaults = null;
+async function loadSearchOptions() {
+  const first = !optionDefaults;
+  optionDefaults = await handle(api("/api/search-options"));
+  const d = optionDefaults;
+  renderBudget();
+  setOptionsHint();
+  if (!first) return;
+  $("#o-depth").replaceChildren(...Array.from({ length: d.max_pages }, (_, i) => i + 1).map((n) =>
+    el("option", { value: n, title: `up to ${n * 20} businesses` }, `${n} · ≤${n * 20}${n === d.depth ? " (default)" : ""}`)));
+  $("#o-depth").value = d.depth;
+  const radii = [...new Set([2, 3, 4, 5, 6, 8, 10, 15, 20, 30, d.radius_km])].sort((a, b) => a - b);
+  $("#o-radius").replaceChildren(...radii.map((r) => el("option", { value: r }, `${r} km${r === d.radius_km ? " (default)" : ""}`)));
+  $("#o-radius").value = d.radius_km;
+  $("#o-zoom").value = d.zoom;
+
+  previewAreas();
 }
-function downloadCsv(j) {
-  const keys = [...new Set(j.leads.flatMap((l) => Object.keys(l)))];
-  const csv = [keys, ...j.leads.map((l) => keys.map((k) => l[k]))].map((r) => r.map(csvCell).join(",")).join("\r\n");
-  const a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })),
-    download: `leads-${j.niche}-${j.city}-${j.state}.csv`.replace(/[^a-z0-9.\-]+/gi, "-").toLowerCase() });
-  document.body.append(a); a.click(); a.remove();
+
+function setOptionsHint() {
+  const d = optionDefaults;
+  $("#o-hint").textContent = `More result pages find more businesses per search, but each page is one more request to Google, ` +
+    `uses one page of the daily budget and adds about ${d.budget.minutes_per_page} minutes before the next search can start. ` +
+    `Areas are ${d.step_km} km apart. The app remembers ${Number(d.seen_businesses).toLocaleString()} businesses from earlier searches and skips them.`;
+}
+
+function renderBudget() {
+  const b = optionDefaults?.budget, box = $("#budget");
+  if (!b) return;
+  if (!b.scrapers) { box.textContent = "No Google Maps scraper is set up (SCRAPER_URLS)."; return; }
+  const pages = Number($("#o-depth").value || optionDefaults.depth);
+  const at = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const when = b.resting_until ? `resting after failed searches until ${at(b.resting_until)}`
+    : b.next_start * 1000 > Date.now() + 30000 ? `next search can start at ${at(b.next_start)}` : "next search can start now";
+  box.textContent = `${b.pages_left} of ${b.daily_pages * b.scrapers} Google Maps pages left today · ${when} · this search uses ${pages} page${pages === 1 ? "" : "s"}`;
+}
+$("#o-depth").addEventListener("change", renderBudget);
+
+let areaTimer, areaSeq = 0;
+function previewAreas() {
+  clearTimeout(areaTimer);
+  areaTimer = setTimeout(async () => {
+    const niche = $("#niche").value.trim(), city = $("#city").value.trim(), state = $("#state").value;
+    const box = $("#area-preview"), select = $("#o-area"), keep = select.value;
+    if (!niche || !city || !state) { box.hidden = true; select.replaceChildren(el("option", { value: "" }, "Next area not searched yet (recommended)")); return; }
+    const seq = ++areaSeq;
+    let plan;
+    try { plan = await handle(api(`/api/areas?${new URLSearchParams({ niche, city, state })}`)); } catch { return; }
+    if (seq !== areaSeq) return;
+    box.hidden = false; box.className = "area-preview";
+    if (!plan.found) { box.className = "area-preview warn"; box.textContent = `${city}, ${state} isn't in the city list. Check the spelling.`;
+      select.replaceChildren(el("option", { value: "" }, "Next area not searched yet (recommended)")); return; }
+    const total = plan.areas.length, next = plan.areas.find((a) => a.index === plan.next);
+    if (next) box.replaceChildren(el("b", {}, `Area ${next.index + 1} of ${total}`), `: ${next.label}`,
+      plan.searched ? ` · ${plan.searched} already searched for “${niche}”` : (total === 1 ? " · a small town, one search covers it" : ""));
+    else { box.className = "area-preview warn"; box.textContent = `All ${total} area${total === 1 ? "" : "s"} of ${city} were already searched for “${niche}”. Try other wording for the business type, another city, or pick an area below to search it again.`; }
+    select.replaceChildren(el("option", { value: "" }, next ? `Next area not searched yet: area ${next.index + 1} (recommended)` : "No new areas left"),
+      ...plan.areas.map((a) => el("option", { value: a.index },
+        `Area ${a.index + 1}: ${a.label}${a.done ? ` · searched, ${a.found ?? 0} found` : ""}`)));
+    select.value = [...select.options].some((o) => o.value === keep) ? keep : "";
+  }, 350);
+}
+// A chosen area belongs to one business type + city: reset it when those change
+const resetArea = () => { $("#o-area").value = ""; previewAreas(); };
+for (const id of ["#niche", "#city"]) $(id).addEventListener("input", resetArea);
+$("#state").addEventListener("change", resetArea);
+
+/* ---------- App shell ---------- */
+function setView(name) {
+  for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.view === name));
+  $("#view-leads").hidden = name !== "leads";
+  $("#view-searches").hidden = name !== "searches";
+  store.set("lh_view", name);
+}
+
+function showLogin(message) {
+  clearInterval(pollTimer);
+  $("#app").hidden = true; $("#login").hidden = false; $("#drawer-root").hidden = true;
+  $("#login-error").hidden = !message; $("#login-error").textContent = message || "";
+  $("#token").focus();
+}
+
+async function showApp() {
+  $("#login").hidden = true; $("#app").hidden = false;
+  setView(store.get("lh_view") === "searches" ? "searches" : "leads");
+  await Promise.allSettled([loadLeads(), loadRuns(), loadSearchOptions()]);
+  clearInterval(pollTimer);
+  pollTimer = setInterval(tick, 3000);
 }
 
 async function tick() {
   const active = runsCache.some((j) => j.status === "queued" || j.status === "running");
-  if (!active) return;
+  if (!active || document.hidden) return;
   const before = new Map(runsCache.map((j) => [j.id, j.status]));
   try {
     await loadRuns();
     if (selectedId) await loadJob();
-    if (runsCache.some((j) => j.status === "done" && before.get(j.id) !== "done")) loadCount();
+    const finished = runsCache.filter((j) => j.status === "done" && before.get(j.id) && before.get(j.id) !== "done");
+    if (finished.length || runsCache.some((j) => j.status === "running" && before.get(j.id) === "queued")) loadSearchOptions().catch(() => {});
+    if (finished.length) {
+      await loadLeads();
+      const n = finished.reduce((a, j) => a + (j.lead_count || 0), 0);
+      toast(`Search finished: ${n} new lead${n === 1 ? "" : "s"} saved`);
+    }
   } catch {}
 }
 
@@ -352,17 +952,36 @@ $("#login-form").addEventListener("submit", async (e) => {
   try { await api("/api/check"); store.set("lh_token", token); $("#token").value = ""; showApp(); }
   catch (err) { showLogin(err instanceof Unauthorized ? "That access key is not right." : "Could not reach the server. Try again."); }
 });
-
 $("#logout").addEventListener("click", () => { token = ""; store.set("lh_token", ""); selectedId = null; showLogin(); });
+for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => setView(t.dataset.view));
+$("#new-search-top").addEventListener("click", () => { setView("searches"); $("#niche").focus(); });
+
+let qTimer;
+F.q.addEventListener("input", () => { clearTimeout(qTimer); qTimer = setTimeout(() => { view.page = 1; renderLeads(); }, 150); });
+for (const f of [F.state, F.category, F.website, F.phone, F.email, F.date]) f.addEventListener("change", () => { view.page = 1; renderLeads(); });
+$("#f-clear").addEventListener("click", () => { for (const f of Object.values(F)) f.value = ""; view.page = 1; renderLeads(); });
+$("#reload-leads").addEventListener("click", loadLeads);
+$("#export").addEventListener("click", exportLeads);
+$("#page-size").addEventListener("change", (e) => { view.size = Number(e.target.value); view.page = 1; renderLeads(); });
+$("#prev").addEventListener("click", () => { view.page--; renderLeads(); window.scrollTo({ top: 0 }); });
+$("#next").addEventListener("click", () => { view.page++; renderLeads(); window.scrollTo({ top: 0 }); });
+$("#overlay").addEventListener("click", closeLead);
+$("#d-close").addEventListener("click", closeLead);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#drawer-root").hidden) closeLead(); });
 
 $("#search-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = $("#submit"); btn.disabled = true; $("#form-error").hidden = true;
-  const body = { niche: $("#niche").value.trim(), city: $("#city").value.trim(), state: $("#state").value };
+  const body = { niche: $("#niche").value.trim(), city: $("#city").value.trim(), state: $("#state").value,
+    depth: Number($("#o-depth").value), radius_km: Number($("#o-radius").value), zoom: Number($("#o-zoom").value),
+    include_seen: $("#o-seen").checked };
+  if ($("#o-area").value !== "") body.area = Number($("#o-area").value);
   store.set("lh_state", body.state);
   try {
     const j = await handle(api("/api/runs", { method: "POST", body: JSON.stringify(body) }));
+    $("#o-area").value = ""; $("#o-seen").checked = false;
     await selectJob(j.id);
+    previewAreas(); loadSearchOptions().catch(() => {});
   } catch (err) {
     if (!(err instanceof Unauthorized)) { $("#form-error").textContent = err.message; $("#form-error").hidden = false; }
   } finally { btn.disabled = false; }

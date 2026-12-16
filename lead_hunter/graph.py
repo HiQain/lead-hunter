@@ -4,10 +4,12 @@ import time
 from datetime import date
 from typing import TypedDict
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
+from . import leads as leads_db
+from . import nanpa, seen
 from . import services as svc
-from . import sheets
 
 log = logging.getLogger("lead_hunter")
 
@@ -17,7 +19,8 @@ BAD_EMAIL_DOMAIN = re.compile(
     r"weebly|mailchimp|constantcontact|hubspot|salesforce|godaddysites|business\.site)",
     re.I,
 )
-RISKY_LINE_TYPES = re.compile(r"(voip|toll_free|premium_rate|special_services|pager|satellite)")
+# Phone line types (from nanpa.check_phone) whose leads are dropped. VoIP is kept and flagged in Is_VoIP.
+DROPPED_LINE_TYPES = {"toll_free", "premium", "pager"}
 
 
 class LeadState(TypedDict, total=False):
@@ -30,110 +33,157 @@ class LeadState(TypedDict, total=False):
     phone_checked: list[dict]
     verified: list[dict]
     new_leads: list[dict]
+    area: str  # the part of the city searched
+    message: str  # the step's summary for the site, when it says more than a count
 
 
-def search_places(state: LeadState) -> dict:
-    query = f"{state.get('niche', '')} {state.get('city', '')} {state.get('us_state', '')}"
-    places = svc.serper_places(query)
-    log.info("Serper returned %d places for %r", len(places), query)
-    return {"places": places}
+def _cfg(config, key, default=None):
+    return ((config or {}).get("configurable") or {}).get(key, default)
 
 
-def split_places(state: LeadState) -> dict:
-    candidates = svc.split_places(state["places"], state.get("niche", ""), state.get("city", ""), state.get("us_state", ""))
-    log.info("Split kept %d candidates", len(candidates))
-    return {"candidates": candidates}
+def search_places(state: LeadState, config: RunnableConfig) -> dict:
+    niche, city, us_state = state.get("niche", ""), state.get("city", ""), state.get("us_state", "")
+    places, area = svc.scraper_places(niche, city, us_state, _cfg(config, "on_wait"), _cfg(config, "options"),
+                                      _cfg(config, "job_id"), _cfg(config, "should_stop"))
+    log.info("Google Maps scraper found %d places for %r in %s, %s (%s)", len(places), niche, city, us_state, area)
+    return {"places": places, "area": area, "message": f"Found {len(places)} businesses on Google Maps in {area}"}
 
 
-def scrape_and_extract_email(state: LeadState) -> dict:
+def split_places(state: LeadState, config: RunnableConfig) -> dict:
+    """Skips businesses earlier searches already looked at, then keeps those with a phone and 200 reviews or fewer."""
+    niche, job_id = state.get("niche", ""), _cfg(config, "job_id")
+    places = state["places"]
+    keys = [seen.place_key(p) for p in places]
+    known = set() if (_cfg(config, "options") or {}).get("include_seen") else seen.known(keys)
+    fresh = [p for p, k in zip(places, keys) if not (k and k in known)]
+    candidates, dropped = svc.split_places(fresh, niche, state.get("city", ""), state.get("us_state", ""))
+    for verdict, items in dropped.items():
+        seen.mark(items, verdict, job_id, niche)
+
+    no_site = sum(1 for c in candidates if not c["Website"])
+    parts = [f"{len(places) - len(fresh)} seen in earlier searches"] if len(places) != len(fresh) else []
+    parts += [f"{len(v)} {seen.VERDICT_LABELS[k]}" for k, v in dropped.items() if v]
+    message = (f"{len(candidates)} new businesses to check, {no_site} of them with no website"
+               + (f" (skipped: {', '.join(parts)})" if parts else ""))
+    log.info("Split: %s", message)
+    return {"candidates": candidates, "message": message}
+
+
+def scrape_and_extract_email(state: LeadState, config: RunnableConfig) -> dict:
+    """Reads each candidate's website (if it has one) to judge it and find emails.
+
+    Kept: businesses with no website, and businesses whose site is outdated or down. Dropped: good sites, and
+    sites that can't be judged (behind a bot check, or JavaScript-only when the browser couldn't render them).
+    A lead without an email found on its site is kept with its phone only (Contact_Type "phone_only").
+    There is no web search for emails here; a separate email finder can fill them in later.
+    """
     out = []
+    skipped: dict[str, list[dict]] = {}
     for biz in state["candidates"]:
+        phone = (biz.get("Phone") or "").strip()
+        if not phone:
+            skipped.setdefault("no_phone", []).append(biz)
+            continue
         site = (biz.get("Website") or "").strip()
+        emails: list[str] = []
         if site:
-            status = "live"
-            md = svc.firecrawl_scrape(site)
-            quality, issue = svc.assess_website(site, md)
-            emails = svc.pick_emails(md)
+            read = svc.read_site(site)
+            if read.outcome in ("blocked", "unreadable"):
+                log.info("Website %s (%s): %s, skipped", site, biz["Business_Name"], read.outcome)
+                skipped.setdefault(f"site_{read.outcome}", []).append(biz)
+                continue
+            quality, issue = svc.assess_website(site, read)
+            log.info("Website %s (%s): %s via %s, %d chars -> %s %s", site, biz["Business_Name"], read.outcome,
+                     read.via, len(read.text), quality, issue)
+            if quality == "good":
+                skipped.setdefault("good_site", []).append(biz)
+                continue
+            status = "live" if read.outcome == "ok" else "down"
+            emails = svc.pick_emails(read.emails_text)
+            time.sleep(0.25)
         else:
             status, quality, issue = "none", "no_website", "no_website"
-            blob = svc.firecrawl_search(f"{biz['Business_Name']} {biz['City']} {biz['State']} contact email")
-            emails = svc.pick_emails(blob)
 
-        if quality == "good" or not (biz.get("Phone") or "").strip() or not emails:
-            continue
         best = next((e for e in emails[:4] if svc.has_mx(e.split("@")[1])), "")
-        if not best:
-            continue
-
         out.append({
+            "Place_Key": biz.get("Place_Key"),
             "Date_Added": date.today().isoformat(),
             "Business_Name": biz["Business_Name"], "Category": biz["Category"],
-            "City": biz["City"], "State": biz["State"],
-            "Email": best, "Email_MX": "valid", "All_Emails": ", ".join(emails[:5]),
-            "Phone": biz["Phone"].strip(),
+            "City": biz["City"], "State": biz["State"], "Address": biz.get("Address") or "",
+            "Email": best, "Email_MX": "valid" if best else "", "All_Emails": ", ".join(emails[:5]),
+            "Contact_Type": "email+phone" if best else "phone_only",
+            "Phone": phone,
             "Website": site, "Website_Status": status, "Website_Quality": quality, "Website_Issue": issue,
             "Rating": biz["Rating"], "Reviews": biz["Reviews"],
-            "Source": "serper_places+site" if site else "serper_places+search",
+            "Source": "gmaps_scraper+site" if site else "gmaps_scraper",
             "Maps_URL": biz["Maps_URL"],
         })
-        time.sleep(0.25)
-    log.info("Scrape kept %d leads with an MX-valid email", len(out))
-    return {"scraped": out}
+    for verdict, items in skipped.items():
+        seen.mark(items, verdict, _cfg(config, "job_id"), state.get("niche", ""))
+    with_email = sum(1 for l in out if l["Email"])
+    no_site = sum(1 for l in out if not l["Website"])
+    parts = [f"{len(v)} {seen.VERDICT_LABELS.get(k, k)}" for k, v in skipped.items()]
+    message = (f"{len(out)} kept after checking websites: {no_site} with no website, {len(out) - no_site} with an "
+               f"outdated or broken site; {with_email} with an email" + (f" (dropped: {', '.join(parts)})" if parts else ""))
+    log.info("Website step: %s", message)
+    return {"scraped": out, "message": message}
 
 
-def validate_phones(state: LeadState) -> dict:
+def validate_phones(state: LeadState, config: RunnableConfig) -> dict:
+    """Checks each phone against NANPA's number-assignment data (see nanpa.py).
+
+    Drops invalid numbers (never assigned to a carrier, or not US) and toll-free, premium and pager numbers.
+    Keeps mobile, landline, voip and unknown, with the type in Line_Type and VoIP flagged in Is_VoIP.
+    """
+    nanpa.ensure_fresh(((config or {}).get("configurable") or {}).get("on_wait"))
     out = []
     seen_e, seen_p, seen_b = set(), set(), set()
-    quota_hit = False
+    dropped: dict[str, int] = {}
+    bad: list[dict] = []
     for lead in state["scraped"]:
         lead = dict(lead)
         digits = svc.digits_of(lead.get("Phone"))
-        if not lead.get("Email") or len(digits) < 10:
+        if len(digits) < 10:
             continue
-        ek = lead["Email"].lower().strip()
+        ek = (lead.get("Email") or "").lower().strip()
         pk = svc.phone_key(digits)
         bk = svc.business_key(lead)
-        if ek in seen_e or (len(pk) == 10 and pk in seen_p) or (bk != "||" and bk in seen_b):
+        if (ek and ek in seen_e) or (len(pk) == 10 and pk in seen_p) or (bk != "||" and bk in seen_b):
             continue
-        seen_e.add(ek)
+        if ek:
+            seen_e.add(ek)
         if len(pk) == 10:
             seen_p.add(pk)
         seen_b.add(bk)
-        if quota_hit:
-            continue
 
-        nv = svc.numverify(digits)
-        time.sleep(1.7)
-        if nv == svc.QUOTA_EXHAUSTED:
-            log.warning("Numverify quota exhausted; remaining leads are dropped")
-            quota_hit = True
-            continue
-        if not nv or not nv.get("valid"):
-            continue
-        if nv.get("country_code") and nv["country_code"] != "US":
-            continue
-        line_type = (nv.get("line_type") or "").lower()
-        if RISKY_LINE_TYPES.search(line_type):
+        check = nanpa.check_phone(digits)
+        line_type = check["line_type"]
+        if not check["valid"] or line_type in DROPPED_LINE_TYPES:
+            reason = line_type if check["valid"] else "invalid"
+            dropped[reason] = dropped.get(reason, 0) + 1
+            bad.append(lead)
             continue
 
         lead["Phone_Valid"] = "yes"
-        lead["Line_Type"] = nv.get("line_type") or ""
-        lead["Carrier"] = nv.get("carrier") or ""
-        lead["Voicemail_Risk"] = "low" if line_type == "mobile" else "medium"
+        lead["Line_Type"] = line_type
+        lead["Is_VoIP"] = "yes" if line_type == "voip" else "no"
+        lead["Carrier"] = check["carrier"]
         out.append(lead)
 
     out.sort(key=lambda l: 0 if l.get("Website_Status") == "none" else 1)
-    log.info("Phone validation kept %d leads", len(out))
-    return {"phone_checked": out}
+    seen.mark(bad, "bad_phone", _cfg(config, "job_id"), state.get("niche", ""))
+    log.info("Phone validation kept %d leads; dropped %s", len(out), dropped or "none")
+    return {"phone_checked": out, "message": ""}
 
 
-def ai_verify(state: LeadState) -> dict:
+def ai_verify(state: LeadState, config: RunnableConfig) -> dict:
     use_ai = bool(svc.env("GEMINI_API_KEY"))
-    out = []
+    out, rejected = [], []
     for lead in state["phone_checked"]:
         lead = dict(lead)
         domain = (lead.get("Email") or "").lower().partition("@")[2]
         if BAD_EMAIL_DOMAIN.search(domain):
+            rejected.append(lead)
             continue
         verified, conf, reason = "yes", "", "rule_based"
         if use_ai:
@@ -143,48 +193,40 @@ def ai_verify(state: LeadState) -> dict:
                 conf = v.get("confidence", "") if v.get("confidence") is not None else ""
                 reason = str(v.get("reason") or "")[:120]
                 if v.get("legit") is False and (v.get("confidence") is None or v["confidence"] >= 0.6):
+                    rejected.append(lead)
                     continue
                 verified = "no" if v.get("legit") is False else "yes"
             else:
                 reason = "ai_unavailable_passed"
         lead.update(Verified=verified, Verify_Confidence=conf, Verify_Reason=reason)
         out.append(lead)
+    seen.mark(rejected, "not_verified", _cfg(config, "job_id"), state.get("niche", ""))
     log.info("AI verification kept %d leads", len(out))
-    return {"verified": out}
+    return {"verified": out, "message": ""}
 
 
-def dedupe_against_sheet(state: LeadState) -> dict:
-    existing = sheets.read_rows()
-    emails, phones, businesses = set(), set(), set()
-    for row in existing:
-        if e := str(row.get("Email") or "").lower().strip():
-            emails.add(e)
-        if len(p := svc.phone_key(row.get("Phone"))) == 10:
-            phones.add(p)
-        if (b := svc.business_key(row)) != "||":
-            businesses.add(b)
-
-    out = []
+def dedupe_leads(state: LeadState, config: RunnableConfig) -> dict:
+    """Drops leads whose email, phone or business is already saved, or repeats one earlier in this batch."""
+    taken = leads_db.existing_keys(state["verified"])
+    out, repeats = [], []
     for lead in state["verified"]:
-        e = str(lead.get("Email") or "").lower().strip()
-        p = svc.phone_key(lead.get("Phone"))
-        b = svc.business_key(lead)
-        if (e and e in emails) or (len(p) == 10 and p in phones) or (b != "||" and b in businesses):
+        e, p, b = leads_db.keys_of(lead)
+        keys = {k for k in (("email", e), ("phone", p), ("business", b)) if k[1]}
+        if keys & taken:
+            repeats.append(lead)
             continue
-        if e:
-            emails.add(e)
-        if len(p) == 10:
-            phones.add(p)
-        if b != "||":
-            businesses.add(b)
+        taken |= keys
         out.append(lead)
-    log.info("Dedupe against %d existing rows kept %d new leads", len(existing), len(out))
-    return {"new_leads": out}
+    seen.mark(repeats, "already_saved", _cfg(config, "job_id"), state.get("niche", ""))
+    log.info("Dedupe against saved leads kept %d new leads", len(out))
+    return {"new_leads": out, "message": ""}
 
 
-def write_sheet(state: LeadState) -> dict:
-    sheets.append_leads(state["new_leads"])
-    log.info("Wrote %d leads to the sheet", len(state["new_leads"]))
+def save_leads(state: LeadState, config: RunnableConfig) -> dict:
+    job_id = _cfg(config, "job_id")
+    saved = leads_db.save(state["new_leads"], job_id)
+    seen.mark(state["new_leads"], "lead", job_id, state.get("niche", ""))
+    log.info("Saved %d leads to the database", saved)
     return {}
 
 
@@ -199,8 +241,8 @@ def build_graph():
     g.add_node("scrape_and_extract_email", scrape_and_extract_email)
     g.add_node("validate_phones", validate_phones)
     g.add_node("ai_verify", ai_verify)
-    g.add_node("dedupe_against_sheet", dedupe_against_sheet)
-    g.add_node("write_sheet", write_sheet)
+    g.add_node("dedupe_leads", dedupe_leads)
+    g.add_node("save_leads", save_leads)
 
     g.add_edge(START, "search_places")
     g.add_edge("search_places", "split_places")
@@ -208,18 +250,28 @@ def build_graph():
         ("split_places", "candidates", "scrape_and_extract_email"),
         ("scrape_and_extract_email", "scraped", "validate_phones"),
         ("validate_phones", "phone_checked", "ai_verify"),
-        ("ai_verify", "verified", "dedupe_against_sheet"),
-        ("dedupe_against_sheet", "new_leads", "write_sheet"),
+        ("ai_verify", "verified", "dedupe_leads"),
+        ("dedupe_leads", "new_leads", "save_leads"),
     ]
     for node, key, next_node in steps:
         g.add_conditional_edges(node, _continue_if(key, next_node), [next_node, END])
-    g.add_edge("write_sheet", END)
+    g.add_edge("save_leads", END)
     return g.compile()
 
 
-def stream_lead_hunter(niche: str, city: str, us_state: str):
-    """Yields (node_name, state_update) as each step of the graph finishes."""
-    for chunk in build_graph().stream({"niche": niche, "city": city, "us_state": us_state}, stream_mode="updates"):
+def stream_lead_hunter(niche: str, city: str, us_state: str, on_wait=None, job_id: str | None = None,
+                       options: dict | None = None, should_stop=None):
+    """Yields (node_name, state_update) as each step of the graph finishes.
+
+    on_wait(message) is called with progress notes, e.g. while the Google Maps search waits for its turn.
+    job_id is recorded on the leads this search saves. options are the search options (see
+    services.scraper_places), plus include_seen to re-check businesses earlier searches already looked at.
+    should_stop() is checked while the search waits for its turn on a scraper (see services.SearchCancelled).
+    """
+    config = {"configurable": {"on_wait": on_wait, "job_id": job_id, "options": options or {},
+                               "should_stop": should_stop}}
+    for chunk in build_graph().stream({"niche": niche, "city": city, "us_state": us_state}, config,
+                                      stream_mode="updates"):
         for node, update in chunk.items():
             yield node, update or {}
 
@@ -230,7 +282,5 @@ def run_lead_hunter(niche: str, city: str, us_state: str) -> list[dict]:
 
 
 def count_leads() -> dict:
-    rows = sheets.read_rows()
-    emails = list(dict.fromkeys(str(r.get("Email") or "").lower() for r in rows if r.get("Email")))
-    return {"count": len(emails), "nowebsite": len(emails), "rows": len(rows), "emails": emails,
-            "sheet_url": sheets.sheet_url()}
+    data = leads_db.counts()
+    return {"count": data["count"], "nowebsite": data["count"], "rows": data["rows"], "emails": data["emails"]}

@@ -1,82 +1,156 @@
+"""The search queue: searches run one at a time, in the order they were submitted.
+
+Jobs live in the MySQL table search_jobs, so the queue, progress and results survive a restart.
+Run the app with a single worker process (uvicorn's default): each process runs its own queue.
+"""
+
 import logging
-import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from . import graph
+from sqlalchemy import select
+
+from . import db, graph
+from .services import SearchCancelled
 
 log = logging.getLogger("lead_hunter")
 
 STEP_MESSAGES = {
     "search_places": ("places", "Found {n} businesses on Google Maps"),
-    "split_places": ("candidates", "{n} have no website or a weak one"),
-    "scrape_and_extract_email": ("scraped", "{n} have a working email address"),
+    "split_places": ("candidates", "{n} have 200 reviews or fewer, {none} of them with no website"),
+    "scrape_and_extract_email": ("scraped", "{n} kept after checking websites: {none} with no website, the rest with an outdated or broken site"),
     "validate_phones": ("phone_checked", "{n} have a valid US phone number"),
     "ai_verify": ("verified", "{n} passed the business check"),
-    "dedupe_against_sheet": ("new_leads", "{n} are not already in the sheet"),
-    "write_sheet": (None, "Saved to the Google Sheet"),
+    "dedupe_leads": ("new_leads", "{n} are not already saved"),
+    "save_leads": (None, "Saved to the database"),
 }
-MAX_JOBS = 50
+LIST_LIMIT = 50  # finished searches shown in the site's history; older ones stay in the database
+INTERRUPTED = "Stopped because the app restarted while this search was running. Submit it again."
+ACTIVE = ("queued", "running")
 
-# One worker: searches run one after another so they never share API rate limits.
+# One worker: searches run one after another, which also keeps them inside the scrapers' pacing.
 _executor = ThreadPoolExecutor(max_workers=1)
-_jobs: dict[str, dict] = {}
-_lock = threading.Lock()
+T = db.search_jobs
 
 
-def _snapshot(job: dict) -> dict:
-    return {**job, "steps": list(job["steps"]), "leads": list(job["leads"])}
+def _update(job_id: str, **values) -> None:
+    with db.engine().begin() as conn:
+        conn.execute(T.update().where(T.c.id == job_id).values(**values))
 
 
-def _summary(job: dict) -> dict:
-    keys = ("id", "niche", "city", "state", "status", "created", "started", "finished", "error")
-    return {**{k: job[k] for k in keys}, "lead_count": len(job["leads"])}
+def start() -> None:
+    """Call once when the app starts: creates the tables and picks up searches left over from before a restart.
+
+    Searches that were waiting in the queue run again, oldest first. A search that was in the middle of
+    running is marked failed instead, because part of it (the Google Maps search) has already happened.
+    """
+    db.init_db()
+    with db.engine().begin() as conn:
+        conn.execute(T.update().where(T.c.status == "running").values(
+            status="failed", finished=time.time(), error=INTERRUPTED, note=None))
+        queued = conn.execute(select(T.c.id).where(T.c.status == "queued").order_by(T.c.created)).scalars().all()
+    for job_id in queued:
+        _executor.submit(_run, job_id)
+    if queued:
+        log.info("Resumed %d queued searches", len(queued))
 
 
-def submit(niche: str, city: str, state: str) -> dict:
-    job = {
-        "id": uuid.uuid4().hex[:12], "niche": niche, "city": city, "state": state,
-        "status": "queued", "created": time.time(), "started": None, "finished": None,
-        "error": None, "steps": [], "leads": [],
-    }
-    with _lock:
-        _jobs[job["id"]] = job
-        finished = [j for j in _jobs.values() if j["status"] in ("done", "failed")]
-        for old in finished[: max(0, len(_jobs) - MAX_JOBS)]:
-            _jobs.pop(old["id"], None)
-    _executor.submit(_run, job)
-    return get(job["id"])
+def submit(niche: str, city: str, state: str, options: dict | None = None) -> dict:
+    """Queues a search. options: area (index; omit for the next new area), depth, radius_km, zoom, include_seen."""
+    job_id = uuid.uuid4().hex[:12]
+    options = {k: v for k, v in (options or {}).items() if v is not None}
+    with db.engine().begin() as conn:
+        conn.execute(T.insert().values(
+            id=job_id, niche=niche, city=city, state=state, status="queued", created=time.time(),
+            steps=[], leads=[], lead_count=0, options=options or None))
+    _executor.submit(_run, job_id)
+    return get(job_id)
 
 
 def get(job_id: str) -> dict | None:
-    with _lock:
-        job = _jobs.get(job_id)
-        return _snapshot(job) if job else None
+    with db.engine().connect() as conn:
+        row = conn.execute(select(T).where(T.c.id == job_id)).mappings().first()
+    return dict(row) if row else None
 
 
 def list_jobs() -> list[dict]:
-    with _lock:
-        return [_summary(j) for j in sorted(_jobs.values(), key=lambda j: j["created"], reverse=True)]
+    """The queue (every waiting or running search, oldest first), then the latest LIST_LIMIT finished ones."""
+    cols = [T.c.id, T.c.niche, T.c.city, T.c.state, T.c.status, T.c.created, T.c.started, T.c.finished,
+            T.c.error, T.c.lead_count, T.c.area, T.c.note, T.c.options]
+    with db.engine().connect() as conn:
+        queue = conn.execute(select(*cols).where(T.c.status.in_(ACTIVE)).order_by(T.c.created)).mappings().all()
+        done = conn.execute(select(*cols).where(T.c.status.not_in(ACTIVE)).order_by(T.c.created.desc())
+                            .limit(LIST_LIMIT)).mappings().all()
+    return [dict(r) for r in queue] + [dict(r) for r in done]
 
 
-def _run(job: dict) -> None:
-    with _lock:
-        job.update(status="running", started=time.time())
+def _status(job_id: str) -> str | None:
+    with db.engine().connect() as conn:
+        return conn.execute(select(T.c.status).where(T.c.id == job_id)).scalar()
+
+
+def cancel(job_id: str) -> dict | None:
+    """Removes a search from the queue. A waiting one never runs. A running one stops: right away if it is
+    still waiting for its turn on a scraper (its slot is given back), else before its next step; leads are
+    saved only by the last step, so a stopped search saves none."""
+    with db.engine().begin() as conn:
+        conn.execute(T.update().where(T.c.id == job_id, T.c.status.in_(ACTIVE)).values(
+            status="cancelled", finished=time.time(), note=None))
+    return get(job_id)
+
+
+def delete(job_id: str) -> bool:
+    """Deletes a finished search from the history. Its saved leads, the areas it searched and the businesses
+    it saw are kept. Searches still in the queue can't be deleted (cancel them first)."""
+    with db.engine().begin() as conn:
+        return conn.execute(T.delete().where(T.c.id == job_id, T.c.status.not_in(ACTIVE))).rowcount > 0
+
+
+def _run(job_id: str) -> None:
+    job = get(job_id)
+    if not job or job["status"] != "queued":
+        return
+    _update(job_id, status="running", started=time.time())
+    steps: list[dict] = []
     pending: list[dict] = []
+
+    def on_wait(message: str) -> None:
+        _update(job_id, note=message)
+
+    def cancelled() -> bool:
+        return _status(job_id) == "cancelled"
+
     try:
-        for node, update in graph.stream_lead_hunter(job["niche"], job["city"], job["state"]):
+        for node, update in graph.stream_lead_hunter(job["niche"], job["city"], job["state"], on_wait, job_id,
+                                                     job.get("options") or {}, cancelled):
             key, message = STEP_MESSAGES.get(node, (None, node))
-            count = len(update.get(key) or []) if key else None
-            if node == "dedupe_against_sheet":
+            items = (update.get(key) or []) if key else []
+            count = len(items) if key else None
+            no_site = sum(1 for x in items if isinstance(x, dict) and not x.get("Website"))
+            if node == "dedupe_leads":
                 pending = update.get("new_leads") or []
-            with _lock:
-                job["steps"].append({"node": node, "message": message.format(n=count), "count": count})
-                if node == "write_sheet":
-                    job["leads"] = pending
-        with _lock:
-            job.update(status="done", finished=time.time())
+            message = update.get("message") or message.format(n=count, none=no_site)
+            steps.append({"node": node, "message": message, "count": count})
+            values = {"steps": steps, "note": None}
+            if update.get("area"):
+                values["area"] = update["area"]
+            if node == "save_leads":
+                clean = [{k: v for k, v in lead.items() if k != "Place_Key"} for lead in pending]
+                values.update(leads=clean, lead_count=len(clean))
+            _update(job_id, **values)
+            if node != "save_leads" and cancelled():
+                log.info("Search %s was cancelled after step %s", job_id, node)
+                return
+        _finish(job_id, status="done", finished=time.time())
+    except SearchCancelled:
+        log.info("Search %s was cancelled while waiting for its turn", job_id)
     except Exception as e:
-        log.exception("Search %s failed", job["id"])
-        with _lock:
-            job.update(status="failed", finished=time.time(), error=str(e) or e.__class__.__name__)
+        log.exception("Search %s failed", job_id)
+        _finish(job_id, status="failed", finished=time.time(), error=str(e) or e.__class__.__name__, note=None)
+
+
+def _finish(job_id: str, **values) -> None:
+    """Final status, unless the search was cancelled meanwhile."""
+    with db.engine().begin() as conn:
+        conn.execute(T.update().where(T.c.id == job_id, T.c.status == "running").values(**values))

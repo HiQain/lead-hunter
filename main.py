@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from lead_hunter import count_leads, run_lead_hunter  # noqa: E402
+from lead_hunter import count_leads, db, nanpa, run_lead_hunter  # noqa: E402
 
 
 def main():
@@ -16,12 +16,16 @@ def main():
     run.add_argument("--niche", required=True, help='e.g. "roofing contractor"')
     run.add_argument("--city", required=True)
     run.add_argument("--state", required=True, help="e.g. TX")
-    sub.add_parser("count", help="Count unique leads already in the sheet")
+    sub.add_parser("count", help="Count unique leads already saved")
+    sub.add_parser("update-nanpa", help="Download NANPA's phone-number data now (otherwise it reloads monthly)")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    db.init_db()  # leads, scraper pacing and phone data are kept in MySQL
     if args.command == "run":
         result = run_lead_hunter(args.niche, args.city, args.state)
+    elif args.command == "update-nanpa":
+        result = nanpa.refresh()
     else:
         result = count_leads()
     print(json.dumps(result, indent=2))
