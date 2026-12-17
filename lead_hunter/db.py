@@ -79,6 +79,8 @@ leads = Table(
     Column("source_url", String(500)),
     Column("contact_type", String(32)),
     Column("job_id", String(32), index=True),  # the search that found it (empty for imported leads)
+    Column("assigned_to", String(120), index=True),  # the Google Sheet tab (employee) the lead was sent to
+    Column("assigned_at", DateTime),
     # Dedupe keys: a lead is never saved twice with the same email, phone or business name + city + state
     Column("email_key", String(255), unique=True),
     Column("phone_key", String(10), unique=True),
@@ -113,6 +115,15 @@ searched_areas = Table(
     Column("searched_at", Double, nullable=False),
     Column("found", Integer),  # businesses Google Maps returned
     Column("job_id", String(32)),
+    mysql_charset="utf8mb4",
+)
+
+
+# Small named values the app keeps between runs, e.g. the employee tab that got the last lead.
+app_state = Table(
+    "app_state", metadata,
+    Column("key", String(64), primary_key=True),
+    Column("value", Text),
     mysql_charset="utf8mb4",
 )
 

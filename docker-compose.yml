@@ -5,6 +5,17 @@ services:
     # Lets DATABASE_URL reach the MySQL server running on the VPS itself as host.docker.internal
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    environment:
+      GOOGLE_SERVICE_ACCOUNT_FILE: /run/secrets/service_account.json
+    # The Google key for the employee sheet. Upload service_account.json next to this file first:
+    # without it Docker stops with "does not exist" instead of starting the app without the sheet.
+    volumes:
+      - type: bind
+        source: ./service_account.json
+        target: /run/secrets/service_account.json
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"
     restart: unless-stopped

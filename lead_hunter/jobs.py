@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import select
 
-from . import db, graph
+from . import db, distribute, graph
 from .services import SearchCancelled
 
 log = logging.getLogger("lead_hunter")
@@ -50,6 +50,7 @@ def start() -> None:
         conn.execute(T.update().where(T.c.status == "running").values(
             status="failed", finished=time.time(), error=INTERRUPTED, note=None))
         queued = conn.execute(select(T.c.id).where(T.c.status == "queued").order_by(T.c.created)).scalars().all()
+    _executor.submit(distribute.distribute_safely)  # sends leads saved before the sheet was set up, or after a failure
     for job_id in queued:
         _executor.submit(_run, job_id)
     if queued:

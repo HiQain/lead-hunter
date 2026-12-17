@@ -10,6 +10,7 @@
     --text: #15181d; --muted: #5d6573; --faint: #8a92a0; --accent: #2f5bea; --accent-text: #ffffff; --accent-bg: #e8eefd;
     --ok: #16794a; --ok-bg: #e3f4ea; --warn: #8a5a00; --warn-bg: #fdf1d8;
     --err: #b42318; --err-bg: #fde8e6; --info-bg: #e7edfd; --violet: #6b3fc9; --violet-bg: #efe8fc;
+    --teal: #0b6e7f; --teal-bg: #dff3f6;
     --radius: 12px; --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.07);
     --overlay: rgba(15,17,21,.35);
   }
@@ -19,6 +20,7 @@
       --text: #e8eaef; --muted: #9aa3b2; --faint: #6f7786; --accent: #6b8cff; --accent-text: #0b0d12; --accent-bg: #1b2440;
       --ok: #5ccf8f; --ok-bg: #12301f; --warn: #f2c063; --warn-bg: #33270d;
       --err: #ff8a80; --err-bg: #3a1513; --info-bg: #1b2440; --violet: #b69bff; --violet-bg: #2a1f45;
+      --teal: #5fd3e3; --teal-bg: #0f2e34;
       --shadow: none; --overlay: rgba(0,0,0,.55);
     }
   }
@@ -120,6 +122,7 @@
   .tag.mobile { background: var(--ok-bg); color: var(--ok); }
   .tag.voip { background: var(--violet-bg); color: var(--violet); }
   .tag.bad { background: var(--err-bg); color: var(--err); }
+  .tag.assigned { background: var(--teal-bg); color: var(--teal); }
   .stars { color: #d99a00; }
   .empty { color: var(--muted); text-align: center; padding: 48px 16px; }
   .empty b { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
@@ -503,6 +506,7 @@ const LEAD_COLS = [
   { key: "Website_Status", label: "Website", sort: (l) => websiteKind(l) },
   { key: "Rating", label: "Rating", sort: (l) => Number(l.Rating) || 0 },
   { key: "Reviews", label: "Reviews", sort: (l) => Number(l.Reviews) || 0 },
+  { key: "Assigned_To", label: "Assigned to", sort: (l) => String(l.Assigned_To || "~").toLowerCase() },
   { key: "Date_Added", label: "Added", sort: (l) => l.Date_Added || "" },
 ];
 
@@ -536,7 +540,7 @@ function filtered(except) {
   const q = F.q.value.trim().toLowerCase(), qd = digits(q);
   return allLeads.filter((l) => {
     if (q) {
-      const hay = [l.Business_Name, l.Email, l.All_Emails, l.City, l.State, l.Address, l.Category, l.Domain, l.Website, l.Carrier]
+      const hay = [l.Business_Name, l.Email, l.All_Emails, l.City, l.State, l.Address, l.Category, l.Domain, l.Website, l.Carrier, l.Assigned_To]
         .filter(Boolean).join(" ").toLowerCase();
       if (!hay.includes(q) && !(qd.length >= 3 && digits(l.Phone).includes(qd))) return false;
     }
@@ -587,7 +591,7 @@ function renderHead() {
     const active = view.sort === c.key;
     return el("th", { scope: "col", "aria-sort": active ? (view.dir > 0 ? "ascending" : "descending") : null },
       el("button", { type: "button", onclick: () => {
-        if (view.sort === c.key) view.dir *= -1; else { view.sort = c.key; view.dir = ["Business_Name", "City", "Email", "Website_Status"].includes(c.key) ? 1 : -1; }
+        if (view.sort === c.key) view.dir *= -1; else { view.sort = c.key; view.dir = ["Business_Name", "City", "Email", "Website_Status", "Assigned_To"].includes(c.key) ? 1 : -1; }
         renderLeads();
       } }, c.label, el("span", { class: "arrow", "aria-hidden": "true" }, active ? (view.dir > 0 ? "▲" : "▼") : "")));
   }));
@@ -602,6 +606,10 @@ function websiteCell(l) {
     site ? el("div", { class: "sub clip" }, el("a", { href: site, target: "_blank", rel: "noopener nofollow", onclick: (e) => e.stopPropagation() }, site.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, ""))) :
       l.Domain ? el("div", { class: "sub clip" }, l.Domain) : null,
     issue ? el("div", { class: "sub clip", title: issue }, issue) : null);
+}
+function assignedCell(l) {
+  return l.Assigned_To ? el("td", { class: "nowrap" }, el("span", { class: "tag assigned" }, l.Assigned_To))
+    : el("td", { class: "muted", title: "Not sent to the Google Sheet yet" }, "—");
 }
 function phoneCell(l) {
   if (!l.Phone) return el("td", { class: "muted" }, "—");
@@ -637,6 +645,7 @@ function renderLeads() {
     phoneCell(l), emailCell(l), websiteCell(l),
     el("td", { class: "nowrap num" }, l.Rating ? [el("span", { class: "stars", "aria-hidden": "true" }, "★ "), Number(l.Rating).toFixed(1)] : el("span", { class: "muted" }, "—")),
     el("td", { class: "num" }, l.Reviews != null && l.Reviews !== "" ? Number(l.Reviews).toLocaleString() : el("span", { class: "muted" }, "—")),
+    assignedCell(l),
     el("td", { class: "nowrap", title: fmtDate(l.Date_Added) }, relDate(l.Date_Added)))));
 
   const empty = $("#lead-empty");
@@ -690,6 +699,7 @@ function openLead(l) {
       row("Website", link(l.Website)), row("Issue", l.Website_Issue && l.Website_Issue !== "no_website" ? String(l.Website_Issue).replaceAll("_", " ").replaceAll("|", ", ") : null),
       row("Quality", l.Website_Quality), row("Domain", l.Domain), row("Domain registered", fmtDate(l.Domain_Registered))),
     section("Where it came from",
+      row("Assigned to", l.Assigned_To ? el("span", { class: "tag assigned" }, l.Assigned_To) : "Not sent to the Google Sheet yet"),
       row("Added", fmtDate(l.Date_Added)), row("Source", l.Source), row("Source page", link(l.Source_URL))),
   ].filter(Boolean));
   $("#drawer-root").hidden = false;

@@ -7,6 +7,7 @@ from typing import TypedDict
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
+from . import distribute
 from . import leads as leads_db
 from . import nanpa, seen
 from . import services as svc
@@ -227,6 +228,11 @@ def save_leads(state: LeadState, config: RunnableConfig) -> dict:
     saved = leads_db.save(state["new_leads"], job_id)
     seen.mark(state["new_leads"], "lead", job_id, state.get("niche", ""))
     log.info("Saved %d leads to the database", saved)
+    sent = distribute.distribute_safely()
+    if sent:
+        return {"message": "Saved and sent to the Google Sheet: " + ", ".join(f"{t} {n}" for t, n in sent.items())}
+    if distribute.enabled():
+        return {"message": "Saved to the database (not sent to the Google Sheet yet; it will be retried)"}
     return {}
 
 

@@ -114,12 +114,12 @@ def refresh_imported(batch: list[dict]) -> int:
 
 def all_leads() -> list[dict]:
     """Every saved lead, newest first, with the field names the site uses."""
-    cols = [T.c[c] for c in FIELDS.values()]
+    cols = [T.c[c] for c in FIELDS.values()] + [T.c.assigned_to]
     with db.engine().connect() as conn:
         rows = conn.execute(select(*cols).order_by(T.c.id.desc())).all()
     out = []
     for r in rows:
-        lead = dict(zip(FIELDS, r))
+        lead = dict(zip([*FIELDS, "Assigned_To"], r))
         for k in ("Date_Added", "Domain_Registered"):
             lead[k] = lead[k].isoformat() if lead[k] else ""
         out.append(lead)
