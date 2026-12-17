@@ -82,6 +82,26 @@ def create_run(body: RunRequest):
     return jobs.submit(body.niche, body.city, body.state, options)
 
 
+class ListRow(BaseModel):
+    niche: str = Field(default="", max_length=200)
+    city: str = Field(default="", max_length=200)
+    state: str = Field(default="", max_length=60)
+
+
+class ListRequest(BaseModel):
+    rows: list[ListRow] = Field(min_length=1, max_length=1000)
+    dry_run: bool = False  # only check the rows; queue nothing
+
+
+@api.post("/api/runs/list")
+def create_runs_from_list(body: ListRequest):
+    """Queues many searches at once (from an uploaded or pasted list), skipping rows that can't or needn't run."""
+    result = jobs.submit_list([r.model_dump() for r in body.rows], dry_run=body.dry_run)
+    cfg, scrapers = svc.pacing(), max(1, len(svc._scraper_urls()))
+    per_day = max(1, cfg["daily_pages"] * scrapers // svc.search_defaults()["depth"])
+    return {**result, "searches_per_day": per_day}
+
+
 @api.get("/api/search-options")
 def search_options():
     """Defaults for the site's search options, and how many businesses the app remembers."""

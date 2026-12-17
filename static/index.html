@@ -32,9 +32,11 @@
   h1 { font-size: 18px; margin: 0; letter-spacing: -.01em; }
   h2 { font-size: 15px; margin: 0 0 12px; }
   label { display: block; font-size: 12px; font-weight: 600; margin: 0 0 4px; color: var(--muted); }
-  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+  input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
     background: var(--surface); color: var(--text); font: inherit; min-height: 36px; }
-  input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible, tr:focus-visible {
+  textarea { resize: vertical; font-size: 13px; line-height: 1.45; }
+  input[type="file"] { padding: 6px; font-size: 13px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible, tr:focus-visible {
     outline: 2px solid var(--accent); outline-offset: 1px; }
   button { font: inherit; font-weight: 600; border-radius: 8px; padding: 7px 12px; cursor: pointer; min-height: 36px;
     border: 1px solid var(--border); background: var(--surface); color: var(--text);
@@ -202,6 +204,10 @@
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; font-weight: 500; color: var(--text); margin: 4px 0 0; cursor: pointer; }
   .check input { width: auto; min-height: 0; margin-top: 3px; }
+  .bulk-sum { font-size: 13px; padding: 9px 11px; border-radius: 8px; background: var(--surface-2); margin-bottom: 8px; }
+  .bulk-skips { list-style: none; margin: 0 0 12px; padding: 0; max-height: 180px; overflow-y: auto; font-size: 12px; }
+  .bulk-skips li { padding: 5px 0; border-bottom: 1px solid var(--border); }
+  .bulk-skips li span { color: var(--muted); }
 
   #login { max-width: 380px; margin: 14vh auto 0; }
   #login h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 2px; }
@@ -351,6 +357,25 @@
               <p class="hint" id="budget"></p>
               <p class="hint">Searches run one at a time and are spaced out so Google doesn't block the scraper, so a new one may wait a while before it starts.</p>
             </form>
+          </section>
+
+          <section class="card pad" id="bulk">
+            <h2>Upload a list</h2>
+            <p class="hint" style="margin:0 0 12px">A CSV file with the columns <b>Business type, City, State</b>, one search per row. From Excel or Google Sheets, download it as CSV, or copy the cells and paste them below.</p>
+            <div class="field">
+              <label for="bulk-file">CSV file</label>
+              <input id="bulk-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain">
+            </div>
+            <div class="field">
+              <label for="bulk-text">Or paste rows</label>
+              <textarea id="bulk-text" rows="5" spellcheck="false" placeholder="roofing contractor, Austin, TX&#10;plumber, Waco, TX"></textarea>
+            </div>
+            <div id="bulk-error" class="notice err" hidden></div>
+            <div id="bulk-result" hidden></div>
+            <div class="two">
+              <button type="button" id="bulk-check">Check list</button>
+              <button type="button" class="primary" id="bulk-add" disabled>Add to queue</button>
+            </div>
           </section>
 
           <section class="card pad">
@@ -996,6 +1021,124 @@ $("#search-form").addEventListener("submit", async (e) => {
     if (!(err instanceof Unauthorized)) { $("#form-error").textContent = err.message; $("#form-error").hidden = false; }
   } finally { btn.disabled = false; }
 });
+
+/* ---------- Upload a list ---------- */
+const BULK_MAX = 1000;
+let bulkRows = null;  // the rows that passed "Check list", until the list is changed
+
+function splitRow(line, sep) {
+  const out = []; let cur = "", quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quoted) {
+      if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cur += c;
+    } else if (c === '"' && !cur.trim()) { quoted = true; cur = ""; }
+    else if (c === sep) { out.push(cur.trim()); cur = ""; }
+    else cur += c;
+  }
+  out.push(cur.trim());
+  while (out.length && !out[out.length - 1]) out.pop();
+  return out;
+}
+
+// Rows as "Business type, City, State" (comma or tab separated, as Excel and Google Sheets paste them), or
+// one phrase per line like "roofing contractor in Austin, TX". A header row is skipped.
+function parseList(text) {
+  const rows = [], unreadable = [];
+  text.replace(/^﻿/, "").split(/\r?\n/).forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line) return;
+    const cells = splitRow(line, line.includes("\t") ? "\t" : ",");
+    if (!rows.length && !unreadable.length && /business|type|niche|keyword/i.test(cells[0] || "") && /city/i.test(cells[1] || "")) return;
+    if (cells.length >= 3 && cells[0] && cells[1] && cells[2]) {
+      rows.push({ niche: cells[0], city: cells[1], state: cells[2], line: i + 1 }); return;
+    }
+    const m = cells.join(", ").match(/^(.+)\s+in\s+([^,]+),\s*([^,]+)$/i);
+    if (m) rows.push({ niche: m[1].trim(), city: m[2].trim(), state: m[3].trim(), line: i + 1 });
+    else unreadable.push({ line: i + 1, text: line });
+  });
+  return { rows, unreadable };
+}
+
+function bulkReset() {
+  bulkRows = null;
+  $("#bulk-add").disabled = true; $("#bulk-add").textContent = "Add to queue";
+  $("#bulk-result").hidden = true; $("#bulk-error").hidden = true;
+}
+function bulkError(msg) { $("#bulk-error").textContent = msg; $("#bulk-error").hidden = false; }
+
+function renderBulk(res, rows, unreadable) {
+  const ready = res.ready.length, skips = [
+    ...unreadable.map((u) => ({ line: u.line, what: u.text, reason: "can't read this line; it needs Business type, City, State" })),
+    ...res.skipped.map((s) => ({ line: rows[s.row - 1].line, what: `${s.niche} — ${s.city}, ${s.state}`, reason: s.reason })),
+  ].sort((a, b) => a.line - b.line);
+  const days = Math.ceil(ready / Math.max(1, res.searches_per_day));
+  const box = $("#bulk-result"); box.replaceChildren();
+  box.append(el("div", { class: "bulk-sum" },
+    el("b", {}, `${ready} search${ready === 1 ? "" : "es"} ready`),
+    skips.length ? `, ${skips.length} skipped` : "",
+    ready ? `. At about ${res.searches_per_day} searches a day, this takes about ${days} day${days === 1 ? "" : "s"}.` : "."));
+  if (skips.length) {
+    box.append(el("ul", { class: "bulk-skips" }, skips.map((s) =>
+      el("li", {}, el("b", {}, `Line ${s.line}: `), s.what, el("br"), el("span", {}, s.reason)))));
+  }
+  box.hidden = false;
+}
+
+async function bulkCheck() {
+  bulkReset();
+  const { rows, unreadable } = parseList($("#bulk-text").value);
+  if (!rows.length && !unreadable.length) return bulkError("Choose a CSV file or paste some rows first.");
+  if (rows.length > BULK_MAX) return bulkError(`That's ${rows.length} rows; upload at most ${BULK_MAX} at a time.`);
+  if (!rows.length) return renderBulk({ ready: [], skipped: [], searches_per_day: 1 }, rows, unreadable);
+  const btn = $("#bulk-check"); btn.disabled = true;
+  try {
+    const res = await handle(api("/api/runs/list", { method: "POST",
+      body: JSON.stringify({ rows: rows.map(({ niche, city, state }) => ({ niche, city, state })), dry_run: true }) }));
+    renderBulk(res, rows, unreadable);
+    if (res.ready.length) {
+      bulkRows = rows;
+      $("#bulk-add").disabled = false;
+      $("#bulk-add").textContent = `Add ${res.ready.length} to queue`;
+    }
+  } catch (err) {
+    if (!(err instanceof Unauthorized)) bulkError(err.message);
+  } finally { btn.disabled = false; }
+}
+
+async function bulkAdd() {
+  if (!bulkRows) return;
+  const btn = $("#bulk-add"); btn.disabled = true;
+  try {
+    const res = await handle(api("/api/runs/list", { method: "POST",
+      body: JSON.stringify({ rows: bulkRows.map(({ niche, city, state }) => ({ niche, city, state })) }) }));
+    toast(`Added ${res.queued} search${res.queued === 1 ? "" : "es"} to the queue`);
+    $("#bulk-text").value = ""; $("#bulk-file").value = "";
+    bulkReset();
+    await loadRuns(); loadSearchOptions().catch(() => {});
+  } catch (err) {
+    btn.disabled = false;
+    if (!(err instanceof Unauthorized)) bulkError(err.message);
+  }
+}
+
+$("#bulk-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  bulkReset();
+  if (!file) return;
+  if (/\.(xlsx?|ods|numbers)$/i.test(file.name)) {
+    e.target.value = "";
+    return bulkError("That's a spreadsheet file. Save it as CSV first (File → Download → CSV in Google Sheets, Save As → CSV in Excel).");
+  }
+  if (file.size > 2_000_000) { e.target.value = ""; return bulkError("That file is too big for a list of searches."); }
+  $("#bulk-text").value = await file.text();
+  bulkCheck();
+});
+$("#bulk-text").addEventListener("input", bulkReset);
+$("#bulk-check").addEventListener("click", bulkCheck);
+$("#bulk-add").addEventListener("click", bulkAdd);
 
 const stateSelect = $("#state");
 stateSelect.append(el("option", { value: "" }, "Choose a state"), ...STATES.map((s) => el("option", { value: s }, s)));

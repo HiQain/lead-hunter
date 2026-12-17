@@ -7,11 +7,12 @@ Run the app with a single worker process (uvicorn's default): each process runs 
 import logging
 import time
 import uuid
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import select
 
-from . import db, distribute, graph
+from . import areas, db, distribute, geo, graph
 from .services import SearchCancelled
 
 log = logging.getLogger("lead_hunter")
@@ -67,6 +68,58 @@ def submit(niche: str, city: str, state: str, options: dict | None = None) -> di
             steps=[], leads=[], lead_count=0, options=options or None))
     _executor.submit(_run, job_id)
     return get(job_id)
+
+
+def submit_list(rows: list[dict], dry_run: bool = False) -> dict:
+    """Checks an uploaded list of searches ({niche, city, state} each) and, unless dry_run, queues the good ones
+    in list order with the default search options.
+
+    A row is skipped if the state or city isn't known, or if every part of the city has already been searched
+    (or is already waiting in the queue) for that business type. The same row can appear more than once: each
+    copy searches the next part of the city, as long as the city has parts left.
+    Returns {"ready": [{row, niche, city, state}], "skipped": [{row, niche, city, state, reason}], "queued": n}.
+    """
+    with db.engine().connect() as conn:
+        active = conn.execute(select(T.c.niche, T.c.city, T.c.state).where(T.c.status.in_(ACTIVE))).all()
+    waiting = Counter((areas.niche_key(n), geo._key(c), geo.state_code(s)) for n, c, s in active)
+    in_list: Counter = Counter()
+    plans: dict[tuple, dict] = {}
+    ready, skipped = [], []
+    for i, r in enumerate(rows, 1):
+        niche = " ".join(str(r.get("niche") or "").split())[:80]
+        city = " ".join(str(r.get("city") or "").split())[:80]
+        state_in = str(r.get("state") or "").strip()
+        code = geo.state_code(state_in)
+        item = {"row": i, "niche": niche, "city": city, "state": code or state_in}
+        reason = ""
+        if not niche or not city:
+            reason = "the business type or city is empty"
+        elif not code:
+            reason = f'"{state_in}" is not a US state' if state_in else "the state is empty"
+        else:
+            key = (areas.niche_key(niche), geo._key(city), code)
+            if key not in plans:
+                plans[key] = areas.plan(niche, city, code)
+            plan = plans[key]
+            left = sum(1 for a in plan["areas"] if not a["done"])
+            if not plan["found"]:
+                reason = f"{city}, {code} was not found; check the spelling"
+            elif left == 0:
+                reason = "every part of this city was already searched for this business type"
+            elif waiting[key] + in_list[key] >= left:
+                reason = ("already waiting in the queue" if waiting[key] >= left
+                          else "repeated in this list more times than the city has parts left to search")
+            else:
+                in_list[key] += 1
+        (skipped if reason else ready).append({**item, "reason": reason} if reason else item)
+    queued = 0
+    if not dry_run:
+        for item in ready:
+            submit(item["niche"], item["city"], item["state"])
+            queued += 1
+        if queued:
+            log.info("Queued %d searches from an uploaded list (%d skipped)", queued, len(skipped))
+    return {"ready": ready, "skipped": skipped, "queued": queued}
 
 
 def get(job_id: str) -> dict | None:
