@@ -235,8 +235,10 @@ def _scraper_row_to_place(row: dict) -> dict | None:
     rating = _to_number(row.get("review_rating"), float)
     phone = row.get("phone") or ""
     d = digits_of(phone)
-    if len(d) == 11 and d.startswith("1"):  # "+1512-866-3322" -> "(512) 866-3322", as earlier leads in the sheet
-        phone = f"({d[1:4]}) {d[4:7]}-{d[7:]}"
+    if len(d) == 11 and d.startswith("1"):
+        d = d[1:]
+    if len(d) == 10:  # "+1512-866-3322" or "(512)866-3322" -> "(512) 866-3322", as earlier leads in the sheet
+        phone = f"({d[:3]}) {d[3:6]}-{d[6:]}"
     return {
         "title": row.get("title") or "",
         "address": (row.get("address") or "").strip(),
@@ -360,10 +362,11 @@ def scraper_places(niche: str, city: str, us_state: str, on_wait=None, options: 
         when = datetime.fromtimestamp(start)
         day = "" if when.date() == datetime.now().date() else ("tomorrow " if (when.date() - datetime.now().date()).days == 1
                                                                  else when.strftime("%b %d "))
-        message = f"Waiting until {day}{when.strftime('%H:%M')} to search Google Maps ({reason})"
-        log.info(message)
+        message = f"Waiting until {{when}} to search Google Maps ({reason})"
+        log.info(message.format(when=f"{day}{when.strftime('%H:%M')} (server time)"))
         if on_wait:
-            on_wait(message)
+            # <t:...> is the moment as a Unix timestamp; the site shows it in the viewer's own time zone
+            on_wait(message.format(when=f"<t:{int(start)}>"))
         while time.time() < start:
             if should_stop and should_stop():
                 release_scraper(base, start, depth)

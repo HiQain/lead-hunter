@@ -235,8 +235,8 @@
     <div class="topbar-in">
       <div class="brand"><span class="brand-mark" aria-hidden="true">L</span><span class="brand-name">Lead Hunter</span></div>
       <nav class="tabs" role="tablist">
-        <button class="tab" role="tab" id="tab-leads" data-view="leads" aria-selected="true">Leads <span class="badge num" id="tab-leads-count">–</span></button>
         <button class="tab" role="tab" id="tab-searches" data-view="searches" aria-selected="false">Searches <span class="badge" id="tab-searches-badge" hidden></span></button>
+        <button class="tab" role="tab" id="tab-leads" data-view="leads" aria-selected="true">Leads <span class="badge num" id="tab-leads-count">–</span></button>
       </nav>
       <span class="spacer"></span>
       <button class="ghost small" id="new-search-top" type="button">+ New search</button>
@@ -636,11 +636,17 @@ function assignedCell(l) {
   return l.Assigned_To ? el("td", { class: "nowrap" }, el("span", { class: "tag assigned" }, l.Assigned_To))
     : el("td", { class: "muted", title: "Not sent to the Google Sheet yet" }, "—");
 }
+// US numbers as "(361) 237-1917", however they were saved; anything else is shown as it is.
+function fmtPhone(p) {
+  let d = digits(p);
+  if (d.length === 11 && d[0] === "1") d = d.slice(1);
+  return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : String(p || "");
+}
 function phoneCell(l) {
   if (!l.Phone) return el("td", { class: "muted" }, "—");
   const kind = phoneKind(l);
   return el("td", { class: "nowrap" },
-    el("a", { href: `tel:${String(l.Phone).replace(/[^0-9+]/g, "")}`, onclick: (e) => e.stopPropagation(), class: "num" }, l.Phone),
+    el("a", { href: `tel:${String(l.Phone).replace(/[^0-9+]/g, "")}`, onclick: (e) => e.stopPropagation(), class: "num" }, fmtPhone(l.Phone)),
     el("div", {}, el("span", { class: `tag ${kind === "mobile" ? "mobile" : kind === "voip" ? "voip" : ""}` }, PHONE_LABEL[kind])));
 }
 function emailCell(l) {
@@ -706,7 +712,7 @@ function openLead(l) {
 
   $("#d-body").replaceChildren(...[
     section("Contact",
-      row("Phone", l.Phone ? el("a", { href: `tel:${String(l.Phone).replace(/[^0-9+]/g, "")}` }, l.Phone) : null, l.Phone),
+      row("Phone", l.Phone ? el("a", { href: `tel:${String(l.Phone).replace(/[^0-9+]/g, "")}` }, fmtPhone(l.Phone)) : null, fmtPhone(l.Phone)),
       row("Phone type", l.Phone ? el("span", { class: `tag ${kind === "mobile" ? "mobile" : kind === "voip" ? "voip" : ""}` }, PHONE_LABEL[kind]) : null),
       row("Carrier", l.Carrier), row("Phone check", l.Phone_Valid),
       row("Email", isEmail(l.Email) ? el("a", { href: `mailto:${l.Email}` }, l.Email) : l.Email, l.Email),
@@ -761,6 +767,16 @@ function fmtDuration(a, b) {
   const s = Math.max(0, Math.round((b || Date.now() / 1000) - a));
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 }
+// The server writes times in notes as <t:unix seconds>; show them in this browser's time zone.
+function localNote(note) {
+  return String(note || "").replace(/<t:(\d+)>/g, (_, s) => {
+    const d = new Date(Number(s) * 1000), today = new Date();
+    const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(today).setHours(0, 0, 0, 0)) / 86400000);
+    return days === 0 ? time : days === 1 ? `tomorrow ${time}`
+      : `${d.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
+  });
+}
 function statusText(j) {
   const n = j.lead_count ?? j.leads?.length ?? 0;
   return { queued: "Queued", running: j.note && /^Waiting/.test(j.note) ? "Waiting" : "Running", done: `${n} new lead${n === 1 ? "" : "s"}`,
@@ -776,7 +792,7 @@ function runItem(j, action) {
     el("button", { type: "button", class: "open", onclick: () => selectJob(j.id) },
       el("span", { style: "min-width:0" }, j.niche,
         el("span", { class: "meta" }, `${placeLabel(j)}${where ? ` · ${where}` : ""} · ${fmtTime(j.created)}`),
-        j.status === "running" && j.note ? el("span", { class: "note" }, j.note.replace(/ \(.*\)$/, "")) : null),
+        j.status === "running" && j.note ? el("span", { class: "note" }, localNote(j.note).replace(/ \(.*\)$/, "")) : null),
       el("span", { class: `pill ${j.status}` }, statusText(j))),
     action);
 }
@@ -847,7 +863,7 @@ function renderJob(j) {
   if (j.status === "running") {
     const done = new Set(j.steps.map((s) => s.node));
     const next = STEP_ORDER.find((n) => !done.has(n));
-    if (next) steps.append(el("li", { class: "now" }, el("span", { class: "dot", "aria-hidden": "true" }), j.note || STEP_RUNNING[next]));
+    if (next) steps.append(el("li", { class: "now" }, el("span", { class: "dot", "aria-hidden": "true" }), localNote(j.note) || STEP_RUNNING[next]));
   }
 
   const results = $("#job-results"); results.replaceChildren();
